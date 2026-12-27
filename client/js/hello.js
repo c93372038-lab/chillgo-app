@@ -1,7 +1,7 @@
-/* Реєстрація / вхід клієнта ChillGo (1 номер телефону = 1 акаунт у /users/{380XXXXXXXXX}):
-   1. Google Sign-In (Firebase Auth — 0 ₴ назавжди, без лімітів, уже підключено на spring-discipline-2tpdm).
-   2. Telegram-бот підтвердження номера +380 (0 ₴ назавжди — Telegram перевіряє реальну SIM-карту).
-   3. SMS-провайдер (TurboSMS / SMSClub webhook або Firebase Phone Auth після Blaze) + миттєвий резервний код. */
+/* Реєстрація / вхід клієнта ChillGo (1 реальний номер +380 = 1 акаунт у /users/{380XXXXXXXXX}):
+   1. Telegram-бот @ChillGoAuthBot (0 ₴ назавжди — Telegram гарантує справжню SIM-карту +380).
+   2. Google Sign-In (Firebase Auth) — працює лише у зв'язці з підтвердженим +380 через @ChillGoAuthBot.
+   3. Реальні SMS (TurboSMS / SMSClub webhook або Firebase Phone Auth після Blaze), якщо підключено адміном. */
 (function () {
   'use strict';
   var st = {
@@ -15,7 +15,7 @@
     busy: false,
     busyMode: '',
     existingUser: null,
-    googleUser: null, // { uid, name, email }
+    googleUser: null, // { uid, name, email, emailVerified }
     tgToken: '',
     tgUrl: ''
   };
@@ -34,6 +34,8 @@
   function hasRealPhoneAuth() { var c = cfg(); return !!(c.apiKey && c.authDomain && c.phoneAuthEnabled === true); }
   function hasWebhookSms() { var c = cfg(); return !!(c.smsWebhookUrl && /^https:\/\//.test(c.smsWebhookUrl)); }
   function tgBotName() { return String(cfg().telegramBotUsername || '').trim().replace(/^@+/, '').replace(/[^A-Za-z0-9_]/g, ''); }
+  function isStrictPhone() { return !!(cfg().requireVerifiedPhone && tgBotName()); }
+  function hasRealSms() { return hasWebhookSms() || hasRealPhoneAuth(); }
 
   function loadFirebaseAuth() {
     if (window.firebase && window.firebase.auth) {
@@ -61,13 +63,21 @@
   }
 
   function codeLen() { return st.realSms ? 6 : 4; }
-
-  function stopTgPoll() {
-    if (tgPoll) { clearInterval(tgPoll); tgPoll = null; }
-  }
+  function stopTgPoll() { if (tgPoll) { clearInterval(tgPoll); tgPoll = null; } }
 
   function card() {
+    var bot = tgBotName();
+    var strict = isStrictPhone();
+
     if (st.step === 'google_phone' && st.googleUser) {
+      if (strict) {
+        return '<h2>Підтвердіть номер +380</h2>' +
+          '<p>Для захисту від фейкових замовлень прив’яжіть реальний номер телефону до вашого Google-акаунту (1 раз).</p>' +
+          '<div class="hello-chip">' + ICO_GOOGLE + '<div><b>' + esc(st.googleUser.name || 'Користувач Google') + '</b><small>' + esc(st.googleUser.email || 'Google-акаунт підтверджено ✓') + '</small></div></div>' +
+          '<div class="err" role="alert"></div>' +
+          '<button type="button" class="hello-btn-tg" data-hi="telegram"' + (st.busy ? ' disabled' : '') + '>' + ICO_TG + (st.busy ? 'Відкриваємо Telegram…' : 'Підтвердити +380 у @' + esc(bot)) + '</button>' +
+          '<div class="again" style="margin-top:10px"><button type="button" class="lnk" data-hi="change">← Назад до вибору входу</button></div>';
+      }
       return '<form data-form="google_phone" novalidate>' +
         '<h2>Останній крок</h2>' +
         '<p>Вкажіть ваш номер телефону, щоб кур’єр міг зв’язатися з вами (1 номер = 1 акаунт)</p>' +
@@ -82,11 +92,11 @@
 
     if (st.step === 'tg_wait') {
       return '<h2>Підтвердження у Telegram</h2>' +
-        '<p>Безкоштовна перевірка справжнього номера +380 через Telegram <button type="button" class="lnk" data-hi="change">Скасувати</button></p>' +
+        '<p>Перевірка справжнього номера +380 через @' + esc(bot) + ' <button type="button" class="lnk" data-hi="change">Скасувати</button></p>' +
         '<div class="hello-tg-box">' +
           '<b><span class="hello-tg-spin"></span>Очікуємо підтвердження з бота…</b>' +
-          '1. У Telegram натисніть <b>Start</b> → <b>«📱 Підтвердити мій номер»</b>.<br>' +
-          '2. Поверніться в це вікно — вхід виконається автоматично.' +
+          '1. У Telegram натисніть <b>Start</b> → <b>«📱 Підтвердити мій номер (+380)»</b>.<br>' +
+          '2. Поверніться сюди — вхід виконається автоматично.' +
         '</div>' +
         '<a class="hello-btn-tg" href="' + esc(st.tgUrl) + '" target="_blank" rel="noopener" style="text-decoration:none">' + ICO_TG + 'Відкрити Telegram ще раз</a>' +
         '<div class="err" role="alert" style="margin-top:8px"></div>' +
@@ -94,20 +104,26 @@
     }
 
     if (st.step === 1) {
-      var bot = tgBotName();
-      return '<h2>Вхід та реєстрація</h2><p>1 номер телефону = 1 акаунт · профіль і бонуси зберігаються в базі</p>' +
+      var showPhoneForm = !strict || hasRealSms();
+      var smsFormHtml = showPhoneForm
+        ? '<div class="hello-or">або через SMS</div>' +
+          '<form data-form="phone" novalidate>' +
+            '<label for="hi-name">Ваше ім’я *</label><input id="hi-name" autocomplete="given-name" maxlength="40" placeholder="Наприклад, Андрій" value="' + esc(st.name) + '">' +
+            '<label for="hi-phone">Номер телефону *</label><div class="tel"><span>+380</span><input id="hi-phone" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="97 123 45 67" value="' + fmt(st.digits) + '"></div>' +
+            '<div id="cg-recaptcha"></div>' +
+            '<div class="err" role="alert"></div>' +
+            '<button class="main"' + (st.busy ? ' disabled' : '') + '>' + (st.busy && st.busyMode === 'phone' ? 'Перевіряємо номер…' : 'Отримати SMS-код →') + '</button>' +
+          '</form>'
+        : '<div class="err" role="alert" style="margin-top:8px"></div>' +
+          '<p style="text-align:center;font-size:12px;color:#6b7280;margin-top:8px">Захист від фейкових акаунтів: <b>1 підтверджений номер +380 = 1 акаунт</b>. Telegram перевіряє вашу справжню SIM-карту безкоштовно.</p>';
+
+      return '<h2>Вхід та реєстрація</h2><p>Підтвердіть ваш справжній номер +380 · профіль і бонуси зберігаються</p>' +
+        (strict ? '<label for="hi-name">Ваше ім’я (необов’язково — візьмемо з Telegram)</label><input id="hi-name" autocomplete="given-name" maxlength="40" placeholder="Наприклад, Андрій" value="' + esc(st.name) + '" style="margin-bottom:4px">' : '') +
         '<div class="hello-social">' +
-          '<button type="button" class="hello-btn-google" data-hi="google"' + (st.busy ? ' disabled' : '') + '>' + ICO_GOOGLE + (st.busy && st.busyMode === 'google' ? 'Підключаємо Google…' : 'Продовжити з Google (безкоштовно)') + '</button>' +
-          '<button type="button" class="hello-btn-tg" data-hi="telegram"' + (st.busy ? ' disabled' : '') + '>' + ICO_TG + (st.busy && st.busyMode === 'telegram' ? 'Відкриваємо Telegram…' : (bot ? 'Підтвердити +380 через @' + esc(bot) : 'Підтвердити +380 у Telegram (0 ₴)')) + '</button>' +
+          '<button type="button" class="hello-btn-tg" data-hi="telegram"' + (st.busy ? ' disabled' : '') + '>' + ICO_TG + (st.busy && st.busyMode === 'telegram' ? 'Відкриваємо Telegram…' : (bot ? 'Увійти через @' + esc(bot) + ' (+380)' : 'Підтвердити +380 у Telegram (0 ₴)')) + '</button>' +
+          '<button type="button" class="hello-btn-google" data-hi="google"' + (st.busy ? ' disabled' : '') + '>' + ICO_GOOGLE + (st.busy && st.busyMode === 'google' ? 'Підключаємо Google…' : 'Продовжити з Google') + '</button>' +
         '</div>' +
-        '<div class="hello-or">або за номером телефону</div>' +
-        '<form data-form="phone" novalidate>' +
-          '<label for="hi-name">Ваше ім’я *</label><input id="hi-name" autocomplete="given-name" maxlength="40" placeholder="Наприклад, Андрій" value="' + esc(st.name) + '">' +
-          '<label for="hi-phone">Номер телефону *</label><div class="tel"><span>+380</span><input id="hi-phone" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="97 123 45 67" value="' + fmt(st.digits) + '"></div>' +
-          '<div id="cg-recaptcha"></div>' +
-          '<div class="err" role="alert"></div>' +
-          '<button class="main"' + (st.busy ? ' disabled' : '') + '>' + (st.busy && st.busyMode === 'phone' ? 'Перевіряємо номер…' : 'Отримати код входу →') + '</button>' +
-        '</form>';
+        smsFormHtml;
     }
 
     var n = codeLen();
@@ -226,7 +242,6 @@
     }
   }
 
-  /* Перевіряємо результат redirect-входу Google при поверненні на сторінку */
   if (hasFirebaseApp()) {
     setTimeout(function () {
       if (!document.querySelector('.hello-card')) return;
@@ -238,7 +253,7 @@
     }, 350);
   }
 
-  /* ---------- 2. Безкоштовна верифікація +380 через Telegram-бота ---------- */
+  /* ---------- 2. Верифікація реального +380 через @ChillGoAuthBot ---------- */
   async function checkTelegramStatus(manual) {
     if (!st.tgToken || !window.Cloud || !window.Cloud.tgAuthRead) return;
     try {
@@ -246,16 +261,19 @@
       if (rec && rec.status === 'verified' && rec.phone) {
         stopTgPoll();
         var tokenToDel = st.tgToken;
-        var verifiedName = st.name || rec.tgName || 'Клієнт';
+        var g = st.googleUser;
+        var verifiedName = st.name || (g && g.name) || rec.tgName || 'Клієнт';
         window.Cloud.tgAuthDelete(tokenToDel).catch(function () {});
-        await completeLogin(rec.phone, verifiedName, '', {
+        await completeLogin(rec.phone, verifiedName, g ? g.uid : '', {
+          email: g ? g.email : '',
+          emailVerified: g ? !!g.emailVerified : false,
           phoneVerified: true,
-          authProvider: 'telegram',
+          authProvider: g ? 'google+telegram' : 'telegram',
           tgId: rec.tgId || ''
         });
         return;
       }
-      if (manual) error('Ще не отримано підтвердження. Натисніть у Telegram «📱 Підтвердити мій номер».');
+      if (manual) error('Ще не отримано підтвердження. Натисніть у Telegram «📱 Підтвердити мій номер (+380)».');
     } catch (e) {
       if (manual) error('Помилка перевірки. Спробуйте ще раз.');
     }
@@ -276,7 +294,7 @@
       st.busy = false;
       st.busyMode = '';
       paint();
-      error('Telegram-бот ще не підключений адміном — додайте @username бота в Адмінці → Налаштування або увійдіть через Google / код нижче.');
+      error('Telegram-бот ще не налаштований.');
       return;
     }
 
@@ -301,12 +319,19 @@
       st.busy = false;
       st.busyMode = '';
       paint();
-      error('Не вдалося створити сесію Telegram. Спробуйте вхід через Google або код.');
+      error('Не вдалося створити сесію Telegram. Перевірте інтернет і спробуйте ще раз.');
     }
   }
 
-  /* ---------- 3. Класичний вхід за телефоном + OTP ---------- */
+  /* ---------- 3. Реальні SMS (якщо підключені) ---------- */
   function sendDemoSms(notice) {
+    if (isStrictPhone()) {
+      st.busy = false;
+      st.busyMode = '';
+      paint();
+      error('Для входу підтвердіть справжній номер +380 через @' + tgBotName() + '.');
+      return;
+    }
     st.realSms = false;
     st.webhookSms = false;
     confirmation = null;
@@ -382,7 +407,7 @@
       paint();
     } catch (err) {
       console.warn('Firebase Phone Auth fallback:', err);
-      sendDemoSms('SMS-шлюз не налаштований — використано резервний код на екрані');
+      sendDemoSms('SMS-шлюз не налаштований');
     }
   }
 
@@ -444,6 +469,7 @@
     if (st.digits.length !== 9) return error('Введіть 9 цифр номера після +380');
 
     if (formType === 'google_phone' && st.googleUser) {
+      if (isStrictPhone()) return startTelegramAuth();
       st.busy = true;
       paint();
       var g = st.googleUser;

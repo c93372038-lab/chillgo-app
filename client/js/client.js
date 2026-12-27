@@ -85,7 +85,7 @@
     venueId: null, vq: '', vSearchOpen: false, trackId: null, tab: 'home',
     cart: lsGet(CART_KEY, { venueId: null, items: {} }),
     payment: lsGet('sh_payment', 'cash'), comment: '', addr: lsGet('sh_addr', null) || { street: 'Вкажіть адресу', lat: E.CENTER.lat, lng: E.CENTER.lng, none: true }, deals: {}, speed: 'std', instr: 'Зустрінемося біля дверей', change: false, prev: 'home', fitKey: null,
-    dishModal: null, editField: null, showRouteOnInfo: false
+    dishModal: null, editField: null, showRouteOnInfo: false, rewardId: null
   };
   applyTheme(ui.theme);
   if (!ui.session) ui.screen = 'auth';
@@ -162,7 +162,7 @@
       lsSet(SESSION_KEY, ui.session);
       if (u && window.Bonus && window.Bonus.syncFromCloud) window.Bonus.syncFromCloud(phone, u);
       actions.goHome();
-      UI.toast(cloudRes && cloudRes.existing ? 'З поверненням, ' + ui.session.name + '! Акаунт відновлено ✓' : 'Акаунт створено ✓ Баланс бонусів: 0 ₴', 'ok');
+      UI.toast(cloudRes && cloudRes.existing ? 'З поверненням, ' + ui.session.name + '! Акаунт відновлено ✓' : 'Акаунт створено ✓ Баланс: 0 Чіл-балів', 'ok');
       window.Native.ask();
     };
     return window.Hello.view();
@@ -463,28 +463,73 @@
   const freeFirst = () => false;
   const feeHtml = (fee) => fmt(fee);
   const isFirstOrder = () => !!ui.session && !S().orders.some((o) => o.customer && o.customer.phone === ui.session.phone && !/cancel|reject/.test(o.status));
+  function activeReward() {
+    if (!ui.rewardId || !ui.session || !window.Bonus) return null;
+    const rw = (window.Bonus.get(ui.session.phone).rewards || []).find((r) => r.id === ui.rewardId);
+    if (!rw) ui.rewardId = null;
+    return rw || null;
+  }
   function money() {
-    const c = checkoutState(), disc = Math.round(cartLines().reduce((a, l) => a + (ui.deals[l.d.id] || ui.promo ? l.d.price * l.qty * 0.2 : 0), 0));
+    const c = checkoutState();
+    const dealLines = cartLines().reduce((a, l) => a + (ui.deals[l.d.id] ? l.d.price * l.qty : 0), 0);
+    const dealDisc = Math.round(dealLines * 0.2);
+    const baseForOffer = Math.max(0, c.sum - dealLines);
+    const rw = !ui.promo ? activeReward() : null;
+    const rwRes = rw && window.Bonus && window.Bonus.calcReward ? window.Bonus.calcReward(rw, c.sum, c.fee) : { ok: false, disc: 0, freeDel: false, need: 0 };
+    let offerDisc = 0, offerLabel = '', freeByReward = false, rewardNeed = 0;
+    if (ui.promo && ui.promo.pct) {
+      const pct = Math.min(50, Number(ui.promo.pct) || 0);
+      offerDisc = Math.round(baseForOffer * pct / 100);
+      offerLabel = 'Промокод ' + ui.promo.code + ' (−' + pct + '%)';
+    } else if (rw) {
+      if (rwRes.ok) {
+        if (rwRes.freeDel) { freeByReward = true; offerLabel = 'Акція: ' + rw.title; }
+        else { offerDisc = Math.min(baseForOffer, rwRes.disc); offerLabel = 'Акція: ' + rw.title; }
+      } else {
+        rewardNeed = rwRes.need || 0;
+      }
+    }
+    const disc = dealDisc + offerDisc;
     const service = Math.round((c.sum - disc) * SERVICE);
-    const std = c.sum - disc >= FREE_FROM ? 0 : c.fee, fee = ui.speed === 'fast' ? c.fee + 30 : std;
-    return Object.assign(c, { disc: disc, service: service, std: std, del: fee, total: c.sum - disc + service + fee + (ui.tip || 0) });
+    const std = (c.sum - disc >= FREE_FROM || freeByReward) ? 0 : c.fee;
+    const fee = ui.speed === 'fast' ? (freeByReward ? 30 : c.fee + 30) : std;
+    return Object.assign(c, {
+      disc: disc, dealDisc: dealDisc, offerDisc: offerDisc, offerLabel: offerLabel,
+      freeByReward: freeByReward, reward: rw, rewardOk: rwRes.ok, rewardNeed: rewardNeed,
+      service: service, std: std, del: fee, total: Math.max(0, c.sum - disc + service + fee + (ui.tip || 0))
+    });
   }
   function screenCheckout() {
     const lines = cartLines();
     if (!lines.length) return '<div class="page"><div class="pg-head"><button class="icon-btn" data-act="back">' + icon('left') + '</button><h2>Кошик</h2></div><div class="empty"><p>Кошик порожній</p><button class="btn btn-green" data-act="goHome">До закладів</button></div></div>';
     const c = money(), addr = !ui.addr.none && c.inZone;
+    const myRewards = ui.session && window.Bonus ? (window.Bonus.get(ui.session.phone).rewards || []) : [];
     const chip = (act, id, on, text) => '<button class="co-chip ' + (on ? 'on' : '') + '" data-act="' + act + '" data-id="' + id + '">' + text + '</button>';
     const inp = (id, ph, wide) => '<input id="co_' + id + '" class="co-in' + (wide ? ' wide' : '') + '" placeholder="' + ph + '" value="' + esc(ui[id] || '') + '">';
     const radio = (id, title, time, price, badge) => '<button class="co-radio ' + (ui.speed === id ? 'on' : '') + '" data-act="speed" data-id="' + id + '"><span><b>' + title + '</b><small>' + time + '</small>' + (badge ? '<em>' + badge + '</em>' : '') + '</span><b>' + fmt(price) + '</b><i></i></button>';
     const sum = (a, b) => '<div class="row between co-sum"><span>' + a + '</span><span>' + b + '</span></div>';
     const up = c.v.menu.filter((d) => d.stock && !ui.cart.items[d.id]).sort((a, b) => a.price - b.price).slice(0, 5);
+    const rwHtml = myRewards.length
+      ? '<div class="co-rewards">' + myRewards.map((r) => {
+          const calc = window.Bonus.calcReward(r, c.sum, c.fee);
+          const on = !ui.promo && ui.rewardId === r.id;
+          return '<button type="button" class="co-rw' + (on ? ' on' : '') + '" data-act="pickReward" data-id="' + esc(r.id) + '">' +
+            '<span><b>' + esc(r.icon + ' ' + r.title) + '</b><small>' + (calc.ok ? 'Готово до застосування' : 'Ще ' + fmt(calc.need) + ' до мін. суми ' + fmt(r.minOrder)) + '</small></span>' +
+            '<span class="co-rw-tag">' + (on ? 'Обрано ✓' : 'Обрати') + '</span></button>';
+        }).join('') + '</div>'
+      : '';
     return '<div class="page co"><div class="pg-head"><button class="icon-btn" data-act="back">' + icon('left') + '</button><h2>' + esc(c.v.name) + '</h2><button class="icon-btn" data-act="clearCart" aria-label="Очистити">🗑</button></div><div class="scroll" data-keep="co">' +
       '<section>' + lines.map((l) => '<div class="co-line"><img src="' + E.foodImg(l.d.photo) + '" alt=""><div class="grow"><b>' + esc(l.d.name) + '</b><small>' + esc(l.d.desc || '') + '</small><b>' + fmt(l.d.price) + '</b></div><div class="co-step"><button data-act="dec" data-id="' + l.d.id + '">−</button><b>' + l.qty + '</b><button data-act="inc" data-id="' + l.d.id + '">+</button></div></div>').join('') +
         '<button class="co-more" data-act="openVenue" data-id="' + c.v.id + '">+ Додати ще</button>' +
         (up.length ? '<h3>Часто замовляють</h3><div class="co-up">' + up.map((d) => '<div><div class="co-pic"><img src="' + E.foodImg(d.photo) + '" alt=""><em>−20%</em><button data-act="deal" data-id="' + d.id + '">+</button></div><b>' + fmt(d.price * 0.8) + '</b> <s>' + fmt(d.price) + '</s><small>' + esc(d.name) + '</small></div>').join('') + '</div>' : '') + '</section>' +
-      '<section><h3>Доставка чи самовивіз?</h3>' + radio('fast', 'Пріоритетна доставка', '10–25 хв', c.fee + 30, 'Прямо до тебе') + radio('std', 'Стандартна доставка', '15–30 хв', c.std) + '<div class="co-radio off"><span><b>Самовивіз</b><small>Поки недоступний</small></span><b>' + fmt(0) + '</b><i></i></div></section>' +
-      '<section><div class="row between co-sum"><input id="promo" placeholder="Промокод (напр. ПЕРШИЙ)" aria-label="Промокод" autocapitalize="characters"><button class="btn btn-soft btn-sm" data-act="applyPromo">' + (ui.promo ? 'Застосовано ✓' : 'Застосувати') + '</button></div>' + sum('<b>Разом</b>', '<b>' + fmt(c.sum) + '</b>') + (c.disc ? sum('Знижка за промокодом', '−' + fmt(c.disc)) : '') + sum('Сервісний збір (10%)', fmt(c.service)) + sum('Доставка', fmt(c.del)) +
-        '<div class="co-free">' + (c.sum - c.disc >= FREE_FROM ? 'Стандартна доставка безкоштовна' : 'Ще ' + fmt(FREE_FROM - c.sum + c.disc) + ' до безкоштовної доставки') + '</div>' + sum('<b>Всього</b>', '<b>' + fmt(c.total) + '</b>') + '</section>' +
+      '<section><h3>Доставка чи самовивіз?</h3>' + radio('fast', 'Пріоритетна доставка', '10–25 хв', c.freeByReward ? 30 : c.fee + 30, 'Прямо до тебе') + radio('std', 'Стандартна доставка', '15–30 хв', c.std) + '<div class="co-radio off"><span><b>Самовивіз</b><small>Поки недоступний</small></span><b>' + fmt(0) + '</b><i></i></div></section>' +
+      '<section>' + rwHtml + '<div class="co-promo"><input id="promo" placeholder="Промокод (напр. ПЕРШИЙ)" aria-label="Промокод" autocapitalize="characters" value="' + esc(ui.promo ? ui.promo.code : '') + '"><button class="btn btn-soft btn-sm" data-act="' + (ui.promo ? 'clearPromo' : 'applyPromo') + '">' + (ui.promo ? 'Прибрати ×' : 'Застосувати') + '</button></div>' +
+        (c.reward && !c.rewardOk ? '<p class="co-err" style="margin:6px 0">Для «' + esc(c.reward.title) + '» додайте ще ' + fmt(c.rewardNeed) + '</p>' : '') +
+        sum('<b>Разом</b>', '<b>' + fmt(c.sum) + '</b>') +
+        (c.dealDisc ? sum('Знижка на доп. страви (−20%)', '−' + fmt(c.dealDisc)) : '') +
+        (c.offerDisc ? sum(esc(c.offerLabel), '−' + fmt(c.offerDisc)) : (c.freeByReward ? sum(esc(c.offerLabel), '0 ₴') : '')) +
+        sum('Сервісний збір (10%)', fmt(c.service)) + sum('Доставка', fmt(c.del)) +
+        '<div class="co-free">' + (c.freeByReward ? 'Безкоштовна доставка за акцією Чіл-балів ✓' : c.sum - c.disc >= FREE_FROM ? 'Стандартна доставка безкоштовна' : 'Ще ' + fmt(FREE_FROM - c.sum + c.disc) + ' до безкоштовної доставки') + '</div>' + sum('<b>Всього</b>', '<b>' + fmt(c.total) + '</b>') + '</section>' +
       '<section><button class="co-addr" data-act="pickMap">📍 ' + esc(ui.addr.street) + ' ›</button>' + (ui.addr.none ? '' : '<div class="co-map"><div data-mapslot="co"></div><button data-act="pickMap">Змінити точку</button></div>') + (!ui.addr.none && !c.inZone ? '<p class="co-err">Ця адреса поза межами зони доставки ChillGo</p>' : '') +
         '<div class="co-grid">' + inp('flat', 'Квартира або номер приміщення', 1) + inp('entrance', 'Під’їзд/Вхід') + inp('code', 'Код під’їзду/дверей') + inp('floor', 'Поверх', 1) + inp('landmark', 'Орієнтир', 1) + '</div><h3>Інструкції щодо доставки</h3><div class="co-chips">' + ['Зустрінемося біля дверей', 'Залиште біля моїх дверей', 'Зустрінемося на вулиці'].map((t) => chip('instr', t, ui.instr === t, t)).join('') + '</div><div class="co-grid">' + inp('note', '*Примітка', 1) + '</div><small>*Необхідно</small></section>' +
       '<section><h3>Оплата</h3><div class="co-chips">' + chip('pay', 'transfer', ui.payment === 'transfer', '🏦 Переказ з банку (QR)') + chip('pay', 'cash', ui.payment !== 'transfer', '💵 Готівка з підтвердженням') + '</div>' +
@@ -719,9 +764,11 @@
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>',
     shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/>'
   };
-  const gameCard = () => '<button type="button" class="run-card" data-act="game"><i>' + window.FoodArt.burger + '</i><span><b>🎮 Міні-гра: ChillGo Runner</b><small>Збирай бонуси поки чекаєш кур’єра</small></span><em>›</em></button>';
+  const gameCard = () => '<button type="button" class="run-card" data-act="game"><i>' + window.FoodArt.burger + '</i><span><b>🎮 Міні-гра: ChillGo Runner</b><small>Збирай до 20 Чіл-балів/день на знижки −5%…−20%</small></span><em>›</em></button>';
   function screenProfile() {
     const u = ui.session, n = doneCount() % 5, free = doneCount() > 0 && n === 0;
+    const bn = window.Bonus.get(u.phone);
+    const rwCnt = (bn.rewards || []).length;
     const phone = !u.phone ? 'не вказано' : '+380 ' + u.phone.slice(-9).replace(/(\d{2})(\d{3})(\d{2})(\d{2})/, '$1 $2 $3 $4');
     const attr = (act, msg) => ' data-act="' + act + '"' + (msg ? ' data-msg="' + msg + '"' : '');
     const pill = (act, i, label, msg) => '<button class="p2-pill"' + attr(act, msg) + '>' + sv(PI[i]) + label + '</button>';
@@ -729,7 +776,7 @@
     return '<div class="scroll p2" data-keep="profile">' +
       '<div class="p2-top"><button data-act="tab" data-id="home" aria-label="Назад">' + sv(PI.back, 22) + '</button><h2>Профіль</h2><button data-act="sync" aria-label="Синхронізація Firebase">' + sv(PI.gear, 22) + '</button></div>' +
       '<div class="p2-hero"><div class="p2-who"><div class="p2-ava">' + esc((u.name || 'Г')[0]) + '<em>VIP</em></div><div><h1>' + esc(u.name) + ' <i>✓</i></h1><p>' + phone + '</p></div></div>' +
-      '<button class="p2-bonus"' + attr('profBonus') + '><span><small>ChillGo Бонуси</small><b>✨ ' + window.Bonus.get(u.phone).balance + ' ₴</b></span><span>Детальніше ' + sv(PI.right, 14) + '</span></button></div>' +
+      '<button class="p2-bonus"' + attr('profBonus') + '><span><small>Чіл-бали' + (rwCnt ? ' · ' + rwCnt + ' акц.' : '') + '</small><b>✨ ' + bn.balance + ' балів</b></span><span>Магазин ' + sv(PI.right, 14) + '</span></button></div>' +
       gameCard() +
       '<div class="p2-card p2-lv"><div><b>Рівень гурмана</b><small>' + (free ? 'Наступна доставка безкоштовна' : n + ' з 5 замовлень до безкоштовної доставки') + '</small><div class="p2-bar"><u style="width:' + (free ? 100 : n * 20) + '%"></u></div></div><div class="p2-gift">' + sv(PI.gift, 32) + '<small>+ подарунок</small></div></div>' +
       '<div class="p2-grid">' + pill('profAddr', 'pin', 'Мої адреси') + pill('favJump', 'heart', 'Обране') + pill('profPromo', 'ticket', 'Промокоди') + pill('invite', 'gift', 'Запросити друга') + '</div>' +
@@ -955,8 +1002,55 @@
         (k, id, close) => { close(); actions.pay({ dataset: { id: k } }); UI.toast('Спосіб оплати збережено', 'ok'); });
     },
     profBonus() {
-      const b = window.Bonus.get(ui.session.phone);
-      drawer('ChillGo Бонуси', '<div class="p2-big">' + b.balance + ' ₴</div>' + note('З гри сьогодні: ' + b.today + ' з ' + window.Bonus.CAP + ' ₴ (ліміт оновлюється щодня о 00:00 за київським часом).') + note('Стартовий баланс при реєстрації — 0 ₴. Заробляйте до 5 ₴/день у грі ChillGo Runner або вводьте промокоди на знижку.') + cta('game', 'Грати в ChillGo Runner') + cta('ok', 'Зрозуміло', true), (k, id, close) => { close(); if (k === 'game') actions.game(); });
+      const phone = ui.session.phone;
+      const b = window.Bonus.get(phone);
+      const pctToday = Math.min(100, Math.round(b.today / window.Bonus.CAP * 100));
+      const owned = b.rewards || [];
+      const ownHtml = owned.length
+        ? '<div class="rw-sec"><span>Мої активні акції</span><span>' + owned.length + ' шт.</span></div>' +
+          '<div class="rw-list">' + owned.map((r) => {
+            const on = !ui.promo && ui.rewardId === r.id;
+            return '<div class="rw-item own' + (on ? ' on' : '') + '">' +
+              '<div class="rw-ico">' + esc(r.icon) + '</div>' +
+              '<div class="rw-txt"><b>' + esc(r.title) + '</b><small>Мін. замовлення ' + fmt(r.minOrder) + (r.maxDisc ? ' · до ' + fmt(r.maxDisc) : '') + '</small></div>' +
+              '<button type="button" class="rw-buy use" data-k="use" data-id="' + esc(r.id) + '">' + (on ? 'Обрано ✓' : 'У кошик') + '</button></div>';
+          }).join('') + '</div>'
+        : '';
+      const shopHtml = '<div class="rw-sec"><span>Обміняти бали на акцію</span><span>макс. −20%</span></div>' +
+        '<div class="rw-list">' + window.Bonus.SHOP.map((o) => {
+          const can = b.balance >= o.cost;
+          return '<div class="rw-item' + (can ? '' : ' lock') + '">' +
+            '<div class="rw-ico">' + esc(o.icon) + '</div>' +
+            '<div class="rw-txt"><b>' + esc(o.title) + '</b><small>' + esc(o.sub) + '</small></div>' +
+            '<button type="button" class="rw-buy' + (can ? '' : ' soft') + '" data-k="buy" data-id="' + esc(o.id) + '">' + o.cost + ' балів</button></div>';
+        }).join('') + '</div>';
+      drawer('Чіл-бали та акції',
+        '<div class="p2-big">✨ ' + b.balance + '</div>' +
+        '<div class="rw-sub">Чіл-балів на балансі · старт завжди 0</div>' +
+        '<div class="rw-prog"><i style="width:' + pctToday + '%"></i></div>' +
+        note('Сьогодні у грі: <b>' + b.today + ' з ' + window.Bonus.CAP + ' балів</b> (ліміт оновлюється о 00:00 за Києвом). Одночасно діє <b>1 акція</b> (до −20%) — промокоди не сумуються.') +
+        ownHtml + shopHtml +
+        cta('game', 'Грати в ChillGo Runner (+бали)') +
+        cta('ok', 'Закрити', true),
+        (k, id, close) => {
+          if (k === 'game') { close(); actions.game(); return; }
+          if (k === 'ok') { close(); return; }
+          if (k === 'buy') {
+            const res = window.Bonus.buyReward(phone, id);
+            if (!res.ok) { UI.toast(res.error, 'err'); return; }
+            ui.rewardId = res.reward.id; ui.promo = false;
+            close(); draw();
+            UI.toast('Активовано: ' + res.reward.title + ' ✓ Застосовано до кошика', 'ok');
+            actions.profBonus();
+            return;
+          }
+          if (k === 'use') {
+            ui.rewardId = id; ui.promo = false;
+            close();
+            if (cartCount()) { go('checkout'); UI.toast('Акцію застосовано до кошика ✓', 'ok'); }
+            else { draw(); UI.toast('Акцію обрано — додайте страви у кошик ✓', 'ok'); }
+          }
+        });
     },
     game() { window.Runner.open(ui.session.phone, () => { if (ui.session) draw(); }); },
     profPhone() {
@@ -1133,7 +1227,19 @@
     speed(el) { ui.speed = el.dataset.id; draw(); },
     instr(el) { ui.instr = el.dataset.id; draw(); },
     deal(el) { ui.deals[el.dataset.id] = 1; setCart(ui.cart.venueId, el.dataset.id, 1); draw(); },
-    clearCart() { ui.cart = { venueId: null, items: {} }; ui.deals = {}; ui.promo = false; saveCart(); draw(); },
+    clearCart() { ui.cart = { venueId: null, items: {} }; ui.deals = {}; ui.promo = false; ui.rewardId = null; saveCart(); draw(); },
+    pickReward(el) {
+      const id = el.dataset.id;
+      if (ui.rewardId === id && !ui.promo) {
+        ui.rewardId = null;
+        UI.toast('Акцію знято');
+      } else {
+        ui.rewardId = id;
+        ui.promo = false;
+        UI.toast('Акцію обрано (промокоди не сумуються) ✓', 'ok');
+      }
+      draw();
+    },
     clearPromo() { ui.promo = false; UI.toast('Промокод скасовано'); draw(); },
     applyPromo() {
       const i = document.getElementById('promo');
@@ -1143,6 +1249,7 @@
       const pct = Number(map[code] || 0);
       if (pct > 0 && pct <= 90) {
         ui.promo = { code: code, pct: pct };
+        ui.rewardId = null;
         UI.toast('Промокод ' + code + ' (−' + pct + '%) застосовано ✓', 'ok');
       } else {
         ui.promo = false;
@@ -1162,7 +1269,8 @@
       if (!lines.length || !c.open || !c.inZone) return;
       if (!(ui.note || '').trim()) { UI.toast('Заповніть поле «Примітка»', 'err'); return; }
       if (ui.payment !== 'transfer' && !ui.change) { UI.toast('Підтвердіть умову про решту', 'err'); return; }
-            const where = [['кв.', ui.flat], ['під’їзд', ui.entrance], ['поверх', ui.floor]].concat([['код', ui.code], ['орієнтир:', ui.landmark]]).filter((x) => x[1]).map((x) => x[0] + ' ' + x[1]).join(', ');
+      const usedReward = (!ui.promo && c.reward && c.rewardOk) ? c.reward : null;
+      const where = [['кв.', ui.flat], ['під’їзд', ui.entrance], ['поверх', ui.floor]].concat([['код', ui.code], ['орієнтир:', ui.landmark]]).filter((x) => x[1]).map((x) => x[0] + ' ' + x[1]).join(', ');
       let orderId = '';
       Store.update((s) => {
         orderId = String(Date.now()).slice(-7);
@@ -1170,12 +1278,16 @@
           id: orderId, venueId: c.v.id, status: ui.payment === 'transfer' ? 'await_pay' : 'confirm', send: true, createdAt: Date.now(), prepGuess: 20,
           customer: { name: ui.session.name, phone: ui.session.phone, address: ui.addr.street, lat: ui.addr.lat, lng: ui.addr.lng },
           items: lines.map((l) => ({ id: l.d.id, name: l.d.name, price: l.d.price, qty: l.qty, photo: l.d.photo })),
-          fee: c.del, service: c.service, discount: c.disc, total: c.total, tip: ui.tip || 0, when: ui.when || '', payment: ui.payment === 'transfer' ? 'transfer' : 'cash', comment: [where, ui.instr, ui.note].filter(Boolean).join('. '),
+          fee: c.del, service: c.service, discount: c.disc, total: c.total, tip: ui.tip || 0, when: ui.when || '', payment: ui.payment === 'transfer' ? 'transfer' : 'cash',
+          comment: [where, ui.instr, ui.note, c.offerLabel ? '[' + c.offerLabel + ']' : ''].filter(Boolean).join('. '),
           courierId: null, courierStep: 0, offer: null, declined: []
         });
       });
+      if (usedReward && window.Bonus && window.Bonus.consumeReward) {
+        window.Bonus.consumeReward(ui.session.phone, usedReward.id);
+      }
       ui.cart = { venueId: null, items: {} }; saveCart(); ui.comment = ''; ui.fitKey = null;
-      lsSet(flagKey(), true); ui.deals = {}; ui.promo = false; ui.note = ''; go('track', { trackId: orderId });
+      lsSet(flagKey(), true); ui.deals = {}; ui.promo = false; ui.rewardId = null; ui.note = ''; go('track', { trackId: orderId });
       if (window.CloudSync) window.CloudSync.syncOrders();
       UI.toast(ui.payment === 'transfer' ? 'Оплатіть замовлення за посиланням' : 'Замовлення передано на підтвердження модератору', 'ok');
     },

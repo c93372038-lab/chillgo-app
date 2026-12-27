@@ -339,9 +339,9 @@ function renderMain() {
         const uOrders = orders.filter((o) => String(o.customer?.phone || '').replace(/\D/g, '').slice(-9) === tail9);
         const spent = uOrders.filter((o) => o.status !== 'cancelled').reduce((s, o) => s + (+o.total || 0), 0);
         return `<article class="ticket">
-          <div class="row"><b class="grow">${u.name || 'Клієнт'}</b><span class="badge green">✨ ${+u.bonusBalance || 0} ₴ бонусів</span></div>
+          <div class="row"><b class="grow">${u.name || 'Клієнт'}</b><span class="badge green">✨ ${+u.bonusBalance || 0} балів</span></div>
           <div class="mut">📱 +${u.phone}${u.email ? ' · ' + u.email : ''}</div>
-          <div class="mut">Замовлень: <b>${uOrders.length}</b> (на ${spent} ₴) · Гра сьогодні: <b>${+u.bonusToday || 0}/5 ₴</b></div>
+          <div class="mut">Замовлень: <b>${uOrders.length}</b> (на ${spent} ₴) · Гра сьогодні: <b>${+u.ptsToday || 0}/20 балів</b>${Array.isArray(u.rewards) && u.rewards.length ? ' · Акцій: <b>' + u.rewards.length + '</b>' : ''}</div>
           <div class="mut">Реєстрація: ${stamp(u.createdAt)} · Останній вхід: ${stamp(u.lastLoginAt)}</div>
           <div class="call-row">
             <a class="call-btn" href="${tel('+' + u.phone)}">📞 Подзвонити клієнту</a>

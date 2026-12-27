@@ -108,9 +108,13 @@
       uid: authUid || '',
       bonusBalance: 0,
       bonusToday: 0,
+      ptsToday: 0,
+      ptsDay: kyivDay(),
+      bonusUnit: 'pts',
       bonusPoints: 0,
       bonusBest: 0,
       bonusDay: kyivDay(),
+      rewards: [],
       policyAcceptedAt: (polState && polState.acceptedAt) || now,
       createdAt: now,
       lastLoginAt: now

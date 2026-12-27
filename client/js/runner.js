@@ -5,6 +5,9 @@
 
   /* ---------- Бонуси (старт 0 ₴, ліміт 5 ₴/день, скидання о 00:00 за Києвом + синхр. з Firebase /users) ---------- */
   var BASE = 0, PER_UAH = 10, CAP = 5, memory = {};
+  try {
+    Object.keys(localStorage).forEach(function (k) { if (k.indexOf('chillgo_bonus_v1:') === 0) localStorage.removeItem(k); });
+  } catch (e) {}
   function today() {
     try {
       return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());

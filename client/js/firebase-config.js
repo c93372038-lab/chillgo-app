@@ -21,5 +21,6 @@ window.CHILLGO_FIREBASE_WEB_CONFIG = {
   appId: '1:593802089150:web:fddce1571896a7462f84ef',
   firestoreDatabaseId: 'chillgo-db',
   phoneAuthEnabled: false,
+  telegramBotUsername: '',
   smsWebhookUrl: ''
 };

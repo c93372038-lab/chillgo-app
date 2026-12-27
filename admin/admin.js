@@ -687,13 +687,15 @@ async function openSettingsModal() {
     <div class="row"><h2 class="grow">⚙️ Налаштування запуску</h2><button type="button" data-close-modal>✕</button></div>
 
     <form class="ticket stack" id="cfg-sms" style="box-shadow:none">
-      <b>📲 SMS-провайдер для реєстрації</b>
-      <span class="mut">Вкажіть Firebase Web App (Phone Auth) або URL вашого TurboSMS Worker — реальні SMS запрацюють одразу без редагування коду.</span>
-      <label>Firebase Web apiKey<input name="apiKey" value="${clean(auth.apiKey || '')}" placeholder="AIzaSy..."></label>
-      <label>Firebase authDomain<input name="authDomain" value="${clean(auth.authDomain || 'chill-go-4efcf.firebaseapp.com')}"></label>
+      <b>📲 Безкоштовна реєстрація (Telegram / Google / SMS)</b>
+      <span class="mut">Google Sign-In уже працює безкоштовно. Щоб увімкнути безкоштовне підтвердження +380 у Telegram — вкажіть @username вашого бота (воркер у sms-worker/telegram-otp-worker.js).</span>
+      <label>Telegram-бот для +380 (без @, 0 ₴ назавжди)<input name="telegramBotUsername" value="${clean(auth.telegramBotUsername || '')}" placeholder="ChillGoAuthBot"></label>
+      <label>TurboSMS / SMSClub Webhook URL (опційно)<input name="smsWebhookUrl" value="${clean(auth.smsWebhookUrl || '')}" placeholder="https://chillgo-sms....workers.dev"></label>
+      <label>Firebase Web apiKey (за потреби змінити)<input name="apiKey" value="${clean(auth.apiKey || '')}" placeholder="AIzaSy..."></label>
+      <label>Firebase authDomain<input name="authDomain" value="${clean(auth.authDomain || 'spring-discipline-2tpdm.firebaseapp.com')}"></label>
       <label>Firebase appId<input name="appId" value="${clean(auth.appId || '')}" placeholder="1:...:web:..."></label>
-      <label>АБО TurboSMS / SMSClub Webhook URL<input name="smsWebhookUrl" value="${clean(auth.smsWebhookUrl || '')}" placeholder="https://chillgo-sms....workers.dev"></label>
-      <button class="pri">Зберегти SMS-налаштування</button>
+      <label class="row" style="gap:8px;cursor:pointer"><input type="checkbox" name="phoneAuthEnabled" ${auth.phoneAuthEnabled ? 'checked' : ''} style="width:auto"><span>Увімкнути Firebase Phone SMS (лише після Blaze)</span></label>
+      <button class="pri">Зберегти налаштування входу</button>
     </form>
 
     <div class="ticket stack" style="box-shadow:none">
@@ -722,12 +724,14 @@ async function openSettingsModal() {
     const f = e.target.elements;
     await run(async () => {
       await req('/config/auth', 'PUT', {
+        telegramBotUsername: f.telegramBotUsername.value.trim().replace(/^@+/, ''),
+        smsWebhookUrl: f.smsWebhookUrl.value.trim(),
         apiKey: f.apiKey.value.trim(),
-        authDomain: f.authDomain.value.trim() || 'chill-go-4efcf.firebaseapp.com',
+        authDomain: f.authDomain.value.trim(),
         appId: f.appId.value.trim(),
-        smsWebhookUrl: f.smsWebhookUrl.value.trim()
+        phoneAuthEnabled: !!f.phoneAuthEnabled.checked
       });
-      toast('SMS-провайдер збережено ✓');
+      toast('Налаштування входу збережено ✓');
     });
   };
   $('#cfg-promo').onsubmit = async (e) => {

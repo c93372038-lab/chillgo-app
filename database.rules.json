@@ -13,6 +13,26 @@
         ".validate": "newData.hasChildren(['phone', 'name']) && newData.child('phone').val() === $phone && newData.child('name').isString() && newData.child('name').val().length <= 60 && (!newData.child('bonusBalance').exists() || (newData.child('bonusBalance').isNumber() && newData.child('bonusBalance').val() >= 0 && newData.child('bonusBalance').val() <= 10000)) && (!newData.child('bonusToday').exists() || (newData.child('bonusToday').isNumber() && newData.child('bonusToday').val() >= 0 && newData.child('bonusToday').val() <= 5))"
       }
     },
+    "uid_phones": {
+      "$uid": {
+        ".read": "$uid.matches(/^[A-Za-z0-9_-]{6,128}$/)",
+        ".write": "newData.exists() && $uid.matches(/^[A-Za-z0-9_-]{6,128}$/)",
+        ".validate": "newData.child('phone').isString() && newData.child('phone').val().matches(/^380[0-9]{9}$/)"
+      }
+    },
+    "tg_auth": {
+      "$token": {
+        ".read": "$token.matches(/^v_[a-z0-9]{8,24}$/)",
+        ".write": "$token.matches(/^v_[a-z0-9]{8,24}$/)",
+        ".validate": "!newData.exists() || (newData.child('status').isString() && newData.child('status').val().matches(/^(pending|verified)$/) && (!newData.child('phone').exists() || newData.child('phone').val().matches(/^380[0-9]{9}$/)))"
+      }
+    },
+    "tg_chats": {
+      "$chatId": {
+        ".read": "$chatId.matches(/^[0-9]{5,20}$/)",
+        ".write": "$chatId.matches(/^[0-9]{5,20}$/)"
+      }
+    },
     "venues": {
       ".read": true,
       "$venueId": {

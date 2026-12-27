@@ -40,16 +40,59 @@
     if (!key) return null;
     return req('/users/' + key, 'PATCH', Object.assign({ phone: key, updatedAt: Date.now() }, patch));
   }
-  async function userRegisterOrLogin(phone, name, authUid) {
+  async function uidPhoneGet(uid) {
+    if (!uid || !/^[A-Za-z0-9_-]{6,128}$/.test(uid)) return '';
+    try {
+      const local = localStorage.getItem('cg_uid_phone_' + uid);
+      if (local && /^380\d{9}$/.test(local)) return local;
+    } catch {}
+    try {
+      const rec = await req('/uid_phones/' + encodeURIComponent(uid));
+      const p = normPhone(rec && (rec.phone || rec));
+      if (p) { try { localStorage.setItem('cg_uid_phone_' + uid, p); } catch {} }
+      return p;
+    } catch { return ''; }
+  }
+  async function uidPhoneSet(uid, phone) {
+    const key = normPhone(phone);
+    if (!uid || !key || !/^[A-Za-z0-9_-]{6,128}$/.test(uid)) return;
+    try { localStorage.setItem('cg_uid_phone_' + uid, key); } catch {}
+    try { await req('/uid_phones/' + encodeURIComponent(uid), 'PUT', { phone: key, updatedAt: Date.now() }); } catch {}
+  }
+  async function tgAuthCreate(token, expectedPhone) {
+    if (!/^v_[a-z0-9]{8,24}$/.test(token)) throw new Error('bad token');
+    const rec = { status: 'pending', createdAt: Date.now() };
+    const p = normPhone(expectedPhone);
+    if (p) rec.expectedPhone = p;
+    await req('/tg_auth/' + token, 'PUT', rec);
+    return rec;
+  }
+  async function tgAuthRead(token) {
+    if (!/^v_[a-z0-9]{8,24}$/.test(token)) return null;
+    const raw = await req('/tg_auth/' + token);
+    return raw ? clean(raw) : null;
+  }
+  async function tgAuthDelete(token) {
+    if (!/^v_[a-z0-9]{8,24}$/.test(token)) return;
+    try { await req('/tg_auth/' + token, 'DELETE'); } catch {}
+  }
+  async function userRegisterOrLogin(phone, name, authUid, extra) {
     const key = normPhone(phone);
     if (!key) throw new Error('Невірний номер телефону');
     const existing = await userGet(key);
     const now = Date.now();
+    const meta = extra && typeof extra === 'object' ? extra : {};
     const polState = window.ChillPolicy && window.ChillPolicy.readState ? window.ChillPolicy.readState() : null;
+    if (authUid) uidPhoneSet(authUid, key).catch(() => {});
     if (existing) {
       const patch = { lastLoginAt: now };
       if (authUid && !existing.uid) patch.uid = authUid;
       if (!existing.name && name) patch.name = clean(name);
+      if (meta.email && !existing.email) patch.email = clean(String(meta.email).slice(0, 120));
+      if (meta.emailVerified) patch.emailVerified = true;
+      if (meta.phoneVerified) patch.phoneVerified = true;
+      if (meta.authProvider) patch.authProvider = clean(String(meta.authProvider).slice(0, 32));
+      if (meta.tgId) patch.tgId = String(meta.tgId).slice(0, 32);
       if (polState && polState.acceptedAt && !existing.policyAcceptedAt) patch.policyAcceptedAt = polState.acceptedAt;
       await req('/users/' + key, 'PATCH', patch);
       return { existing: true, user: Object.assign({}, existing, patch) };
@@ -57,7 +100,11 @@
     const fresh = {
       phone: key,
       name: clean(String(name || 'Клієнт').trim().slice(0, 60)),
-      email: '',
+      email: meta.email ? clean(String(meta.email).slice(0, 120)) : '',
+      emailVerified: !!meta.emailVerified,
+      phoneVerified: !!meta.phoneVerified,
+      authProvider: meta.authProvider ? clean(String(meta.authProvider).slice(0, 32)) : 'phone',
+      tgId: meta.tgId ? String(meta.tgId).slice(0, 32) : '',
       uid: authUid || '',
       bonusBalance: 0,
       bonusToday: 0,
@@ -86,7 +133,12 @@
       const cfg = await req('/config');
       if (!cfg || typeof cfg !== 'object') return null;
       if (cfg.auth && typeof cfg.auth === 'object') {
-        window.CHILLGO_FIREBASE_WEB_CONFIG = Object.assign({}, window.CHILLGO_FIREBASE_WEB_CONFIG || {}, clean(cfg.auth));
+        const cleaned = clean(cfg.auth);
+        const cur = Object.assign({}, window.CHILLGO_FIREBASE_WEB_CONFIG || {});
+        Object.keys(cleaned).forEach((k) => {
+          if (cleaned[k] !== '' && cleaned[k] !== null && cleaned[k] !== undefined) cur[k] = cleaned[k];
+        });
+        window.CHILLGO_FIREBASE_WEB_CONFIG = cur;
       }
       if (cfg.promos && typeof cfg.promos === 'object') {
         promosCache = Object.assign({ 'ПЕРШИЙ': 20 }, clean(cfg.promos));
@@ -98,5 +150,5 @@
       return cfg;
     } catch { return null; }
   })();
-  window.Cloud = { req, clean, venues, normPhone, kyivDay, userGet, userSave, userRegisterOrLogin, configReady, promosCache };
+  window.Cloud = { req, clean, venues, normPhone, kyivDay, userGet, userSave, userRegisterOrLogin, uidPhoneGet, uidPhoneSet, tgAuthCreate, tgAuthRead, tgAuthDelete, configReady, promosCache };
 })();

@@ -1,21 +1,39 @@
-/* Реєстрація / вхід клієнта: 1 номер телефону = 1 акаунт у Firebase (/users/{380XXXXXXXXX}).
-   Підтримує:
-   1. Firebase Phone Auth (реальні SMS + reCAPTCHA) — коли задано apiKey у firebase-config.js.
-   2. Зовнішній SMS-провайдер (TurboSMS / SMSClub через власний webhook) — коли задано smsWebhookUrl.
-   3. Резервний 4-значний код підтвердження, якщо SMS-провайдер ще не підключений. */
+/* Реєстрація / вхід клієнта ChillGo (1 номер телефону = 1 акаунт у /users/{380XXXXXXXXX}):
+   1. Google Sign-In (Firebase Auth — 0 ₴ назавжди, без лімітів, уже підключено на spring-discipline-2tpdm).
+   2. Telegram-бот підтвердження номера +380 (0 ₴ назавжди — Telegram перевіряє реальну SIM-карту).
+   3. SMS-провайдер (TurboSMS / SMSClub webhook або Firebase Phone Auth після Blaze) + миттєвий резервний код. */
 (function () {
   'use strict';
-  var st = { step: 1, name: '', digits: '', code: '', until: 0, realSms: false, webhookSms: false, busy: false, existingUser: null };
-  var tick = null, hideT = null, confirmation = null, recaptcha = null, fbLoading = null;
+  var st = {
+    step: 1, // 1 | 2 (otp) | 'google_phone' | 'tg_wait'
+    name: '',
+    digits: '',
+    code: '',
+    until: 0,
+    realSms: false,
+    webhookSms: false,
+    busy: false,
+    busyMode: '',
+    existingUser: null,
+    googleUser: null, // { uid, name, email }
+    tgToken: '',
+    tgUrl: ''
+  };
+  var tick = null, hideT = null, tgPoll = null, confirmation = null, recaptcha = null, fbLoading = null;
   var H = window.Hello = { onDone: null };
+
+  var ICO_GOOGLE = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8Z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1A12 12 0 0 0 12 24Z"/><path fill="#FBBC05" d="M5.3 14.2a7.2 7.2 0 0 1 0-4.4V6.7H1.3a12 12 0 0 0 0 10.6l4-3.1Z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A11.5 11.5 0 0 0 12 0 12 12 0 0 0 1.3 6.7l4 3.1c.9-2.9 3.6-5 6.7-5Z"/></svg>';
+  var ICO_TG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.9 4.2a1.3 1.3 0 0 0-1.4-.2L2.8 11c-.9.3-.9 1.6.1 1.9l4.4 1.4 1.7 5.2c.2.7 1.1.9 1.6.4l2.5-2.4 4.5 3.3c.7.5 1.7.1 1.9-.7l2.9-14.4c.1-.6-.1-1.2-.5-1.5Zm-4.2 4.1-7.4 6.6-.3 3.1-1.2-3.8 8.9-5.9Z"/></svg>';
 
   function $(q) { return document.querySelector(q); }
   function esc(v) { return window.Eco.esc(v); }
   function fmt(d) { return [d.slice(0, 2), d.slice(2, 5), d.slice(5, 7), d.slice(7, 9)].filter(Boolean).join(' '); }
-  function local(v) { var d = v.replace(/\D/g, ''); if (d.length > 9 && d.indexOf('380') === 0) d = d.slice(3); if (d.charAt(0) === '0') d = d.slice(1); return d.slice(0, 9); }
+  function local(v) { var d = String(v || '').replace(/\D/g, ''); if (d.length > 9 && d.indexOf('380') === 0) d = d.slice(3); if (d.charAt(0) === '0') d = d.slice(1); return d.slice(0, 9); }
   function cfg() { return window.CHILLGO_FIREBASE_WEB_CONFIG || {}; }
-  function hasRealAuth() { var c = cfg(); return !!(c.apiKey && c.authDomain && c.phoneAuthEnabled === true); }
+  function hasFirebaseApp() { var c = cfg(); return !!(c.apiKey && c.authDomain); }
+  function hasRealPhoneAuth() { var c = cfg(); return !!(c.apiKey && c.authDomain && c.phoneAuthEnabled === true); }
   function hasWebhookSms() { var c = cfg(); return !!(c.smsWebhookUrl && /^https:\/\//.test(c.smsWebhookUrl)); }
+  function tgBotName() { return String(cfg().telegramBotUsername || '').trim().replace(/^@+/, '').replace(/[^A-Za-z0-9_]/g, ''); }
 
   function loadFirebaseAuth() {
     if (window.firebase && window.firebase.auth) {
@@ -44,14 +62,54 @@
 
   function codeLen() { return st.realSms ? 6 : 4; }
 
+  function stopTgPoll() {
+    if (tgPoll) { clearInterval(tgPoll); tgPoll = null; }
+  }
+
   function card() {
-    if (st.step === 1) {
-      return '<form novalidate><h2>Вхід та реєстрація</h2><p>1 номер телефону = 1 акаунт · профіль і бонуси зберігаються в базі</p>' +
-        '<label for="hi-name">Ваше ім’я *</label><input id="hi-name" autocomplete="given-name" maxlength="40" placeholder="Наприклад, Андрій" value="' + esc(st.name) + '">' +
+    if (st.step === 'google_phone' && st.googleUser) {
+      return '<form data-form="google_phone" novalidate>' +
+        '<h2>Останній крок</h2>' +
+        '<p>Вкажіть ваш номер телефону, щоб кур’єр міг зв’язатися з вами (1 номер = 1 акаунт)</p>' +
+        '<div class="hello-chip">' + ICO_GOOGLE + '<div><b>' + esc(st.googleUser.name || 'Користувач Google') + '</b><small>' + esc(st.googleUser.email || 'Google-акаунт підтверджено ✓') + '</small></div></div>' +
+        '<label for="hi-name">Ваше ім’я *</label><input id="hi-name" autocomplete="given-name" maxlength="40" placeholder="Наприклад, Андрій" value="' + esc(st.name || st.googleUser.name || '') + '">' +
         '<label for="hi-phone">Номер телефону *</label><div class="tel"><span>+380</span><input id="hi-phone" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="97 123 45 67" value="' + fmt(st.digits) + '"></div>' +
-        '<div id="cg-recaptcha"></div>' +
-        '<div class="err" role="alert"></div><button class="main"' + (st.busy ? ' disabled' : '') + '>' + (st.busy ? 'Перевіряємо номер…' : 'Отримати SMS-код →') + '</button></form>';
+        '<div class="err" role="alert"></div>' +
+        '<button class="main"' + (st.busy ? ' disabled' : '') + '>' + (st.busy ? 'Зберігаємо акаунт…' : 'Завершити вхід →') + '</button>' +
+        '<div class="again" style="margin-top:10px"><button type="button" class="lnk" data-hi="change">← Назад до вибору входу</button></div>' +
+        '</form>';
     }
+
+    if (st.step === 'tg_wait') {
+      return '<h2>Підтвердження у Telegram</h2>' +
+        '<p>Безкоштовна перевірка справжнього номера +380 через Telegram <button type="button" class="lnk" data-hi="change">Скасувати</button></p>' +
+        '<div class="hello-tg-box">' +
+          '<b><span class="hello-tg-spin"></span>Очікуємо підтвердження з бота…</b>' +
+          '1. У Telegram натисніть <b>Start</b> → <b>«📱 Підтвердити мій номер»</b>.<br>' +
+          '2. Поверніться в це вікно — вхід виконається автоматично.' +
+        '</div>' +
+        '<a class="hello-btn-tg" href="' + esc(st.tgUrl) + '" target="_blank" rel="noopener" style="text-decoration:none">' + ICO_TG + 'Відкрити Telegram ще раз</a>' +
+        '<div class="err" role="alert" style="margin-top:8px"></div>' +
+        '<div class="again" style="margin-top:6px"><button type="button" class="lnk" data-hi="tg_check">Я вже підтвердив у Telegram — перевірити</button></div>';
+    }
+
+    if (st.step === 1) {
+      var bot = tgBotName();
+      return '<h2>Вхід та реєстрація</h2><p>1 номер телефону = 1 акаунт · профіль і бонуси зберігаються в базі</p>' +
+        '<div class="hello-social">' +
+          '<button type="button" class="hello-btn-google" data-hi="google"' + (st.busy ? ' disabled' : '') + '>' + ICO_GOOGLE + (st.busy && st.busyMode === 'google' ? 'Підключаємо Google…' : 'Продовжити з Google (безкоштовно)') + '</button>' +
+          '<button type="button" class="hello-btn-tg" data-hi="telegram"' + (st.busy ? ' disabled' : '') + '>' + ICO_TG + (st.busy && st.busyMode === 'telegram' ? 'Відкриваємо Telegram…' : (bot ? 'Підтвердити +380 через @' + esc(bot) : 'Підтвердити +380 у Telegram (0 ₴)')) + '</button>' +
+        '</div>' +
+        '<div class="hello-or">або за номером телефону</div>' +
+        '<form data-form="phone" novalidate>' +
+          '<label for="hi-name">Ваше ім’я *</label><input id="hi-name" autocomplete="given-name" maxlength="40" placeholder="Наприклад, Андрій" value="' + esc(st.name) + '">' +
+          '<label for="hi-phone">Номер телефону *</label><div class="tel"><span>+380</span><input id="hi-phone" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="97 123 45 67" value="' + fmt(st.digits) + '"></div>' +
+          '<div id="cg-recaptcha"></div>' +
+          '<div class="err" role="alert"></div>' +
+          '<button class="main"' + (st.busy ? ' disabled' : '') + '>' + (st.busy && st.busyMode === 'phone' ? 'Перевіряємо номер…' : 'Отримати код входу →') + '</button>' +
+        '</form>';
+    }
+
     var n = codeLen();
     var cells = [];
     for (var i = 0; i < n; i++) {
@@ -73,7 +131,11 @@
 
   function paint() {
     var c = $('.hello-card');
-    if (c) { c.innerHTML = card(); var f = c.querySelector('#otp0'); if (f) f.focus(); }
+    if (c) {
+      c.innerHTML = card();
+      var f = c.querySelector('#otp0') || (st.step === 'google_phone' ? c.querySelector('#hi-phone') : null);
+      if (f) f.focus();
+    }
   }
 
   function closeSms() { clearTimeout(hideT); var n = $('.sms'); if (n) n.remove(); }
@@ -88,6 +150,162 @@
     }, 250);
   }
 
+  function error(t) { var e = $('.hello-card .err'); if (e) e.textContent = t; }
+
+  function resetAll() {
+    clearInterval(tick);
+    stopTgPoll();
+    closeSms();
+    st = { step: 1, name: '', digits: '', code: '', until: 0, realSms: false, webhookSms: false, busy: false, busyMode: '', existingUser: null, googleUser: null, tgToken: '', tgUrl: '' };
+    confirmation = null;
+  }
+
+  async function completeLogin(fullPhone, name, authUid, extra) {
+    var finalName = name || 'Клієнт', cloudRes = null;
+    try {
+      if (window.Cloud && window.Cloud.userRegisterOrLogin) {
+        cloudRes = await window.Cloud.userRegisterOrLogin(fullPhone, finalName, authUid, extra);
+        if (cloudRes && cloudRes.user && cloudRes.user.name) finalName = cloudRes.user.name;
+      }
+    } catch (e) { console.warn('User DB save error:', e); }
+    resetAll();
+    if (H.onDone) H.onDone(finalName, fullPhone, cloudRes);
+  }
+
+  /* ---------- 1. Вхід через Google (Firebase Auth) ---------- */
+  async function handleGoogleUser(user) {
+    if (!user) return;
+    var uid = user.uid || '';
+    var name = String(user.displayName || '').trim() || 'Клієнт';
+    var email = String(user.email || '').trim();
+    var linkedPhone = '';
+    try {
+      if (window.Cloud && window.Cloud.uidPhoneGet) linkedPhone = await window.Cloud.uidPhoneGet(uid);
+    } catch (e) {}
+    if (linkedPhone) {
+      await completeLogin(linkedPhone, name, uid, { email: email, emailVerified: !!user.emailVerified, authProvider: 'google' });
+      return;
+    }
+    st.googleUser = { uid: uid, name: name, email: email, emailVerified: !!user.emailVerified };
+    st.name = name;
+    st.busy = false;
+    st.busyMode = '';
+    st.step = 'google_phone';
+    paint();
+  }
+
+  async function loginGoogle() {
+    st.busy = true;
+    st.busyMode = 'google';
+    paint();
+    try {
+      if (window.Cloud && window.Cloud.configReady) await window.Cloud.configReady;
+      if (!hasFirebaseApp()) throw new Error('Firebase Auth не налаштований');
+      var auth = await loadFirebaseAuth();
+      var provider = new window.firebase.auth.GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      try {
+        var res = await auth.signInWithPopup(provider);
+        await handleGoogleUser(res && res.user);
+      } catch (popupErr) {
+        var code = (popupErr && popupErr.code) || '';
+        if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+          await auth.signInWithRedirect(provider);
+          return;
+        }
+        throw popupErr;
+      }
+    } catch (err) {
+      st.busy = false;
+      st.busyMode = '';
+      paint();
+      var msg = (err && err.code === 'auth/popup-closed-by-user')
+        ? 'Вікно входу Google було закрито'
+        : 'Не вдалося увійти через Google (' + ((err && err.code) || 'перевірте інтернет') + ')';
+      error(msg);
+    }
+  }
+
+  /* Перевіряємо результат redirect-входу Google при поверненні на сторінку */
+  if (hasFirebaseApp()) {
+    setTimeout(function () {
+      if (!document.querySelector('.hello-card')) return;
+      loadFirebaseAuth().then(function (auth) {
+        return auth.getRedirectResult();
+      }).then(function (res) {
+        if (res && res.user) handleGoogleUser(res.user);
+      }).catch(function () {});
+    }, 350);
+  }
+
+  /* ---------- 2. Безкоштовна верифікація +380 через Telegram-бота ---------- */
+  async function checkTelegramStatus(manual) {
+    if (!st.tgToken || !window.Cloud || !window.Cloud.tgAuthRead) return;
+    try {
+      var rec = await window.Cloud.tgAuthRead(st.tgToken);
+      if (rec && rec.status === 'verified' && rec.phone) {
+        stopTgPoll();
+        var tokenToDel = st.tgToken;
+        var verifiedName = st.name || rec.tgName || 'Клієнт';
+        window.Cloud.tgAuthDelete(tokenToDel).catch(function () {});
+        await completeLogin(rec.phone, verifiedName, '', {
+          phoneVerified: true,
+          authProvider: 'telegram',
+          tgId: rec.tgId || ''
+        });
+        return;
+      }
+      if (manual) error('Ще не отримано підтвердження. Натисніть у Telegram «📱 Підтвердити мій номер».');
+    } catch (e) {
+      if (manual) error('Помилка перевірки. Спробуйте ще раз.');
+    }
+  }
+
+  async function startTelegramAuth() {
+    var nameEl = $('#hi-name'), phEl = $('#hi-phone');
+    if (nameEl) st.name = nameEl.value.trim();
+    if (phEl) st.digits = local(phEl.value);
+
+    st.busy = true;
+    st.busyMode = 'telegram';
+    paint();
+
+    try { if (window.Cloud && window.Cloud.configReady) await window.Cloud.configReady; } catch (e) {}
+    var bot = tgBotName();
+    if (!bot) {
+      st.busy = false;
+      st.busyMode = '';
+      paint();
+      error('Telegram-бот ще не підключений адміном — додайте @username бота в Адмінці → Налаштування або увійдіть через Google / код нижче.');
+      return;
+    }
+
+    try {
+      var token = 'v_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+      await window.Cloud.tgAuthCreate(token, st.digits.length === 9 ? '380' + st.digits : '');
+      st.tgToken = token;
+      st.tgUrl = 'https://t.me/' + encodeURIComponent(bot) + '?start=' + encodeURIComponent(token);
+      st.busy = false;
+      st.busyMode = '';
+      st.step = 'tg_wait';
+      paint();
+
+      window.open(st.tgUrl, '_blank', 'noopener');
+      stopTgPoll();
+      var started = Date.now();
+      tgPoll = setInterval(function () {
+        if (st.step !== 'tg_wait' || Date.now() - started > 300000) { stopTgPoll(); return; }
+        checkTelegramStatus(false);
+      }, 1500);
+    } catch (err) {
+      st.busy = false;
+      st.busyMode = '';
+      paint();
+      error('Не вдалося створити сесію Telegram. Спробуйте вхід через Google або код.');
+    }
+  }
+
+  /* ---------- 3. Класичний вхід за телефоном + OTP ---------- */
   function sendDemoSms(notice) {
     st.realSms = false;
     st.webhookSms = false;
@@ -101,6 +319,7 @@
     hideT = setTimeout(closeSms, 9000);
     startTimer();
     st.busy = false;
+    st.busyMode = '';
     st.step = 2;
     paint();
     if (notice) error(notice);
@@ -108,13 +327,12 @@
 
   async function send() {
     st.busy = true;
+    st.busyMode = 'phone';
     paint();
     var fullPhone = '380' + st.digits;
 
-    /* Чекаємо на конфігурацію SMS-провайдера з /config/auth (якщо налаштовано в адмінці) */
     try { if (window.Cloud && window.Cloud.configReady) await window.Cloud.configReady; } catch (e) {}
 
-    /* Перевіряємо в Firebase /users, чи вже зареєстрований цей номер (1 номер = 1 акаунт) */
     try {
       st.existingUser = window.Cloud && window.Cloud.userGet ? await window.Cloud.userGet(fullPhone) : null;
     } catch (e) {
@@ -132,6 +350,7 @@
         st.webhookSms = true;
         st.realSms = false;
         st.busy = false;
+        st.busyMode = '';
         st.step = 2;
         startTimer();
         paint();
@@ -141,7 +360,7 @@
       }
     }
 
-    if (!hasRealAuth()) return sendDemoSms();
+    if (!hasRealPhoneAuth()) return sendDemoSms();
 
     try {
       var auth = await loadFirebaseAuth();
@@ -157,6 +376,7 @@
       st.realSms = true;
       st.webhookSms = false;
       st.busy = false;
+      st.busyMode = '';
       st.step = 2;
       startTimer();
       paint();
@@ -170,8 +390,6 @@
     return '<div class="hello"><div class="hello-top"><img src="./img/hello1.jpg" alt="Піца"><img src="./img/hello2.jpg" alt="Бургер"><img src="./img/hello3.jpg" alt="Суші">' +
       '<div><section><b>Chill<span>Go</span></b><h1>Твоя улюблена їжа у Рівному — швидко та на чилі</h1></section></div></div><div class="hello-card">' + card() + '</div></div>';
   };
-
-  function error(t) { var e = $('.hello-card .err'); if (e) e.textContent = t; }
 
   async function verify() {
     var n = codeLen(), v = '';
@@ -199,7 +417,7 @@
         var cred = await confirmation.confirm(v);
         authUid = cred?.user?.uid || '';
       } catch (err) {
-        for (var j = 0; j < n; j++) if ($('#otp' + j)) $('#otp' + j).value = '';
+        for (var j2 = 0; j2 < n; j2++) if ($('#otp' + j2)) $('#otp' + j2).value = '';
         if ($('#otp0')) $('#otp0').focus();
         return error('Невірний SMS-код. Спробуйте ще раз');
       }
@@ -209,28 +427,33 @@
       return error('Невірний код. Спробуйте ще раз');
     }
 
-    var finalName = st.name, cloudRes = null;
-    try {
-      if (window.Cloud && window.Cloud.userRegisterOrLogin) {
-        cloudRes = await window.Cloud.userRegisterOrLogin(fullPhone, st.name, authUid);
-        if (cloudRes?.user?.name) finalName = cloudRes.user.name;
-      }
-    } catch (e) { console.warn('User DB save error:', e); }
-
-    clearInterval(tick); closeSms();
-    st = { step: 1, name: '', digits: '', code: '', until: 0, realSms: false, webhookSms: false, busy: false, existingUser: null };
-    confirmation = null;
-    H.onDone(finalName, fullPhone, cloudRes);
+    await completeLogin(fullPhone, st.name, authUid, {
+      phoneVerified: !!(st.webhookSms || st.realSms),
+      authProvider: st.webhookSms ? 'sms_webhook' : (st.realSms ? 'firebase_phone' : 'phone')
+    });
   }
 
-  document.addEventListener('submit', function (e) {
+  document.addEventListener('submit', async function (e) {
     if (!e.target.closest('.hello-card')) return;
     e.preventDefault();
     if (st.busy) return;
-    st.name = $('#hi-name').value.trim();
-    st.digits = local($('#hi-phone').value);
+    var formType = e.target.dataset.form || 'phone';
+    st.name = ($('#hi-name') ? $('#hi-name').value : '').trim();
+    st.digits = local($('#hi-phone') ? $('#hi-phone').value : '');
     if (!st.name) return error('Вкажіть ваше ім’я');
     if (st.digits.length !== 9) return error('Введіть 9 цифр номера після +380');
+
+    if (formType === 'google_phone' && st.googleUser) {
+      st.busy = true;
+      paint();
+      var g = st.googleUser;
+      await completeLogin('380' + st.digits, st.name, g.uid, {
+        email: g.email,
+        emailVerified: !!g.emailVerified,
+        authProvider: 'google'
+      });
+      return;
+    }
     send();
   });
 
@@ -264,7 +487,16 @@
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-hi]');
     if (!b) return;
-    if (b.dataset.hi === 'change') { st.step = 1; st.existingUser = null; clearInterval(tick); closeSms(); paint(); }
-    else send();
+    var act = b.dataset.hi;
+    if (act === 'google') return loginGoogle();
+    if (act === 'telegram') return startTelegramAuth();
+    if (act === 'tg_check') return checkTelegramStatus(true);
+    if (act === 'change') {
+      if (st.tgToken && window.Cloud && window.Cloud.tgAuthDelete) window.Cloud.tgAuthDelete(st.tgToken);
+      resetAll();
+      paint();
+      return;
+    }
+    if (act === 'resend') send();
   });
 })();

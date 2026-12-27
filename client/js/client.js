@@ -931,11 +931,14 @@
         (k, id, close) => { close(); if (k === 'map') actions.pickMap(); else actions.pickAddr({ dataset: { id: id } }); });
     },
     profPromo() {
-      drawer('Промокоди', empty('ticket', 'Введіть промокод на знижку', 'Наприклад, промокод ПЕРШИЙ дає −20% у кошику.') +
-        '<form><input name="v" placeholder="Промокод" aria-label="Промокод" autocapitalize="characters" autocomplete="off">' + submit('Застосувати') + '</form>',
+      drawer('Промокоди', empty('ticket', 'Введіть промокод на знижку', 'Активний промокод застосується автоматично у кошику.') +
+        '<form><input name="v" placeholder="Введіть промокод" aria-label="Промокод" autocapitalize="characters" autocomplete="off">' + submit('Застосувати') + '</form>',
         null, (value, close) => {
-          if (value.toUpperCase() !== 'ПЕРШИЙ') { UI.toast('Такого промокоду немає', 'err'); return; }
-          ui.promo = true; close(); UI.toast('Знижку −20% застосовано', 'ok');
+          const code = value.toUpperCase();
+          const map = Object.assign({ 'ПЕРШИЙ': 20 }, (window.Cloud && window.Cloud.promosCache) || {});
+          const pct = Number(map[code] || 0);
+          if (!(pct > 0 && pct <= 90)) { UI.toast('Такого промокоду немає', 'err'); return; }
+          ui.promo = { code: code, pct: pct }; close(); UI.toast('Промокод ' + code + ' (−' + pct + '%) застосовано ✓', 'ok');
         });
     },
     invite() {
@@ -1122,8 +1125,23 @@
     speed(el) { ui.speed = el.dataset.id; draw(); },
     instr(el) { ui.instr = el.dataset.id; draw(); },
     deal(el) { ui.deals[el.dataset.id] = 1; setCart(ui.cart.venueId, el.dataset.id, 1); draw(); },
-    clearCart() { ui.cart = { venueId: null, items: {} }; ui.deals = {}; saveCart(); draw(); },
-    applyPromo() { const i = document.getElementById('promo'); ui.promo = !!i && i.value.trim().toUpperCase() === 'ПЕРШИЙ'; UI.toast(ui.promo ? 'Знижку −20% застосовано' : 'Такого промокоду немає', ui.promo ? 'ok' : 'err'); draw(); },
+    clearCart() { ui.cart = { venueId: null, items: {} }; ui.deals = {}; ui.promo = false; saveCart(); draw(); },
+    clearPromo() { ui.promo = false; UI.toast('Промокод скасовано'); draw(); },
+    applyPromo() {
+      const i = document.getElementById('promo');
+      const code = (i ? i.value : '').trim().toUpperCase();
+      if (!code) { UI.toast('Введіть промокод', 'err'); return; }
+      const map = Object.assign({ 'ПЕРШИЙ': 20 }, (window.Cloud && window.Cloud.promosCache) || {});
+      const pct = Number(map[code] || 0);
+      if (pct > 0 && pct <= 90) {
+        ui.promo = { code: code, pct: pct };
+        UI.toast('Промокод ' + code + ' (−' + pct + '%) застосовано ✓', 'ok');
+      } else {
+        ui.promo = false;
+        UI.toast('Такого промокоду немає', 'err');
+      }
+      draw();
+    },
     pay(el) { ui.payment = el.dataset.id; lsSet('sh_payment', ui.payment); draw(); },
     placeOrder() { window.Loader.busy('Оформлюємо замовлення...', () => actions.placeOrderNow()); },
     placeOrderNow() {

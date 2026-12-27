@@ -77,5 +77,23 @@
     }
     return Object.values(clean(data)).filter((v) => v && /^[\w-]+$/.test(v.id)).map((v) => Object.assign(v, { menu: v.menu || [], cats: v.cats || [] }));
   }
-  window.Cloud = { req, clean, venues, normPhone, kyivDay, userGet, userSave, userRegisterOrLogin };
+  let promosCache = { 'ПЕРШИЙ': 20 };
+  const configReady = (async () => {
+    try {
+      const cfg = await req('/config');
+      if (!cfg || typeof cfg !== 'object') return null;
+      if (cfg.auth && typeof cfg.auth === 'object') {
+        window.CHILLGO_FIREBASE_WEB_CONFIG = Object.assign({}, window.CHILLGO_FIREBASE_WEB_CONFIG || {}, clean(cfg.auth));
+      }
+      if (cfg.promos && typeof cfg.promos === 'object') {
+        promosCache = Object.assign({ 'ПЕРШИЙ': 20 }, clean(cfg.promos));
+        window.Cloud.promosCache = promosCache;
+      }
+      if (cfg.pay && cfg.pay.iban && window.Eco && window.Eco.Store) {
+        window.Eco.Store.update((s) => { s.pay = clean(cfg.pay); });
+      }
+      return cfg;
+    } catch { return null; }
+  })();
+  window.Cloud = { req, clean, venues, normPhone, kyivDay, userGet, userSave, userRegisterOrLogin, configReady, promosCache };
 })();

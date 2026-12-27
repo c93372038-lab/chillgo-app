@@ -675,9 +675,98 @@ function lock() {
   };
 }
 
+async function openSettingsModal() {
+  const dlg = $('#order-modal');
+  let cfg = {};
+  try { cfg = (await req('/config')) || {}; } catch {}
+  const auth = cfg.auth || {};
+  const promos = Object.assign({ 'ПЕРШИЙ': 20 }, cfg.promos || {});
+  const pay = cfg.pay || { name: 'Заброцький Дмитро Олександрович', iban: 'UA723220010000026206339425832', tax: '4006409639' };
+
+  dlg.innerHTML = `<div class="stack">
+    <div class="row"><h2 class="grow">⚙️ Налаштування запуску</h2><button type="button" data-close-modal>✕</button></div>
+
+    <form class="ticket stack" id="cfg-sms" style="box-shadow:none">
+      <b>📲 SMS-провайдер для реєстрації</b>
+      <span class="mut">Вкажіть Firebase Web App (Phone Auth) або URL вашого TurboSMS Worker — реальні SMS запрацюють одразу без редагування коду.</span>
+      <label>Firebase Web apiKey<input name="apiKey" value="${clean(auth.apiKey || '')}" placeholder="AIzaSy..."></label>
+      <label>Firebase authDomain<input name="authDomain" value="${clean(auth.authDomain || 'chill-go-4efcf.firebaseapp.com')}"></label>
+      <label>Firebase appId<input name="appId" value="${clean(auth.appId || '')}" placeholder="1:...:web:..."></label>
+      <label>АБО TurboSMS / SMSClub Webhook URL<input name="smsWebhookUrl" value="${clean(auth.smsWebhookUrl || '')}" placeholder="https://chillgo-sms....workers.dev"></label>
+      <button class="pri">Зберегти SMS-налаштування</button>
+    </form>
+
+    <div class="ticket stack" style="box-shadow:none">
+      <b>🎟️ Активні промокоди</b>
+      <div class="stack" style="gap:6px">${Object.entries(promos).map(([code, pct]) =>
+        `<div class="row"><span class="badge green">${clean(code)} · −${+pct}%</span><span class="grow"></span><button type="button" class="danger" style="padding:5px 10px;font-size:12px" data-del-promo="${clean(code)}">Видалити</button></div>`
+      ).join('')}</div>
+      <form class="row" id="cfg-promo">
+        <input name="code" class="grow" placeholder="Новий код (напр. RIVNE15)" maxlength="24" style="text-transform:uppercase;width:auto" required>
+        <input name="pct" type="number" min="1" max="90" value="15" style="width:82px" required>
+        <button class="pri">+ Додати</button>
+      </form>
+    </div>
+
+    <form class="ticket stack" id="cfg-pay" style="box-shadow:none">
+      <b>🏦 Реквізити оплати (QR НБУ)</b>
+      <label>Отримувач (ПІБ / ФОП)<input name="name" value="${clean(pay.name || '')}" required></label>
+      <label>IBAN<input name="iban" value="${clean(pay.iban || '')}" required></label>
+      <label>ІПН / ЄДРПОУ<input name="tax" value="${clean(pay.tax || '')}" required></label>
+      <button class="pri">Зберегти реквізити</button>
+    </form>
+  </div>`;
+
+  $('#cfg-sms').onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target.elements;
+    await run(async () => {
+      await req('/config/auth', 'PUT', {
+        apiKey: f.apiKey.value.trim(),
+        authDomain: f.authDomain.value.trim() || 'chill-go-4efcf.firebaseapp.com',
+        appId: f.appId.value.trim(),
+        smsWebhookUrl: f.smsWebhookUrl.value.trim()
+      });
+      toast('SMS-провайдер збережено ✓');
+    });
+  };
+  $('#cfg-promo').onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target.elements;
+    const code = f.code.value.trim().toUpperCase().replace(/[^A-ZА-ЯІЇЄҐ0-9_-]/g, '');
+    const pct = Math.max(1, Math.min(90, Math.round(+f.pct.value || 10)));
+    if (!code) return toast('Невірний формат промокоду');
+    await run(async () => {
+      await req('/config/promos/' + encodeURIComponent(code), 'PUT', pct);
+      toast('Промокод ' + code + ' (−' + pct + '%) додано ✓');
+      openSettingsModal();
+    });
+  };
+  dlg.querySelectorAll('[data-del-promo]').forEach((b) => {
+    b.onclick = async () => {
+      await run(async () => {
+        await req('/config/promos/' + encodeURIComponent(b.dataset.delPromo), 'DELETE');
+        toast('Промокод видалено');
+        openSettingsModal();
+      });
+    };
+  });
+  $('#cfg-pay').onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target.elements;
+    await run(async () => {
+      await req('/config/pay', 'PUT', { name: f.name.value.trim(), iban: f.iban.value.trim(), tax: f.tax.value.trim() });
+      toast('Реквізити QR оновлено ✓');
+    });
+  };
+
+  if (!dlg.open) dlg.showModal();
+}
+
 function unlock() {
   $('#tabs').hidden = false;
-  $('#hdr-actions').innerHTML = '<button type="button" class="ghost" id="btn-sync">↻ Оновити</button><button type="button" class="ghost" id="btn-lock">🔒 Вийти</button>';
+  $('#hdr-actions').innerHTML = '<button type="button" class="ghost" id="btn-cfg">⚙️ Налаштування</button><button type="button" class="ghost" id="btn-sync">↻</button><button type="button" class="ghost" id="btn-lock">🔒</button>';
+  $('#btn-cfg').onclick = openSettingsModal;
   $('#btn-sync').onclick = () => { refreshAll(); toast('Оновлено'); };
   $('#btn-lock').onclick = () => { localStorage.removeItem('cga_unlocked'); location.reload(); };
   initSupportDom();

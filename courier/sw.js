@@ -1,5 +1,5 @@
 /* Спочатку свіжа мережа (no-cache), кеш лише офлайн. */
-const CACHE = 'cgc-v6';
+const CACHE = 'cgc-v7';
 const SHELL = ['./', './index.html'];
 self.addEventListener('install', (e) => {
   self.skipWaiting();

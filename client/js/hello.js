@@ -111,6 +111,9 @@
     paint();
     var fullPhone = '380' + st.digits;
 
+    /* Чекаємо на конфігурацію SMS-провайдера з /config/auth (якщо налаштовано в адмінці) */
+    try { if (window.Cloud && window.Cloud.configReady) await window.Cloud.configReady; } catch (e) {}
+
     /* Перевіряємо в Firebase /users, чи вже зареєстрований цей номер (1 номер = 1 акаунт) */
     try {
       st.existingUser = window.Cloud && window.Cloud.userGet ? await window.Cloud.userGet(fullPhone) : null;

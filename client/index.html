@@ -16,24 +16,24 @@
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="./css/styles.css?v=8">
-  <link rel="stylesheet" href="./css/shared.css?v=8">
-  <link rel="stylesheet" href="./css/client.css?v=8">
-  <link rel="stylesheet" href="./css/pwa.css?v=8">
-  <link rel="stylesheet" href="./css/light.css?v=8">
-  <link rel="stylesheet" href="./css/fx.css?v=8">
-  <link rel="stylesheet" href="./css/home.css?v=8">
-  <link rel="stylesheet" href="./css/co.css?v=8">
-  <link rel="stylesheet" href="./css/native.css?v=8">
-  <script src="./js/install.js?v=8"></script>
-  <link rel="stylesheet" href="./js/maplibre-gl.css?v=8">
-  <link rel="stylesheet" href="./css/hello.css?v=8">
-  <link rel="stylesheet" href="./css/cat.css?v=8">
-  <link rel="stylesheet" href="./css/support.css?v=8">
-  <link rel="stylesheet" href="./css/loader.css?v=8">
-  <link rel="stylesheet" href="./css/profile.css?v=8">
-  <link rel="stylesheet" href="./css/ambient.css?v=8">
-  <link rel="stylesheet" href="./css/runner.css?v=8">
+  <link rel="stylesheet" href="./css/styles.css?v=10">
+  <link rel="stylesheet" href="./css/shared.css?v=10">
+  <link rel="stylesheet" href="./css/client.css?v=10">
+  <link rel="stylesheet" href="./css/pwa.css?v=10">
+  <link rel="stylesheet" href="./css/light.css?v=10">
+  <link rel="stylesheet" href="./css/fx.css?v=10">
+  <link rel="stylesheet" href="./css/home.css?v=10">
+  <link rel="stylesheet" href="./css/co.css?v=10">
+  <link rel="stylesheet" href="./css/native.css?v=10">
+  <script src="./js/install.js?v=10"></script>
+  <link rel="stylesheet" href="./js/maplibre-gl.css?v=10">
+  <link rel="stylesheet" href="./css/hello.css?v=10">
+  <link rel="stylesheet" href="./css/cat.css?v=10">
+  <link rel="stylesheet" href="./css/support.css?v=10">
+  <link rel="stylesheet" href="./css/loader.css?v=10">
+  <link rel="stylesheet" href="./css/profile.css?v=10">
+  <link rel="stylesheet" href="./css/ambient.css?v=10">
+  <link rel="stylesheet" href="./css/runner.css?v=10">
 </head>
 <body class="pwa-app pwa-client">
   <div id="cg-splash">
@@ -212,17 +212,24 @@
   <script>
     (function () {
       var el = document.getElementById('cg-splash'), started = Date.now(), gone = false;
+      try {
+        var last = Number(sessionStorage.getItem('cg_splash_at') || 0);
+        if (last && started - last < 8000) { el.remove(); return; }
+        sessionStorage.setItem('cg_splash_at', String(started));
+      } catch (e) {}
       function hide() {
         if (gone) return;
         gone = true;
         el.classList.add('cgs-out');
-        setTimeout(function () { el.remove(); }, 320);
+        setTimeout(function () { if (el && el.parentNode) el.remove(); }, 300);
       }
-      document.addEventListener('DOMContentLoaded', function () {
+      function schedule() {
         setTimeout(hide, Math.max(0, 2000 - (Date.now() - started)));
-      });
+      }
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', schedule);
+      else schedule();
       el.querySelector('button').addEventListener('click', hide);
-      setTimeout(hide, 3200);
+      setTimeout(hide, 2800);
     })();
   </script>
   <div class="shell">
@@ -230,28 +237,28 @@
       <div id="app"></div>
     </div>
   </div>
-  <script src="./js/rivne_geo.js?v=8"></script>
-  <script src="./js/qrcode.js?v=8"></script>
-  <script src="./js/core.js?v=8"></script>
-  <script src="./js/data.js?v=8"></script>
-  <script src="./js/cloud.js?v=8"></script>
-  <script src="./js/chat.js?v=8"></script>
-  <script src="./js/fx.js?v=8"></script>
-  <script src="./js/home.js?v=8"></script>
-  <script src="./js/picker.js?v=8"></script>
-  <script src="./js/maplibre-gl.js?v=8"></script>
-  <script src="./js/livemap.js?v=8"></script>
-  <script src="./js/firebase-config.js?v=8"></script>
-  <script src="./js/hello.js?v=8"></script>
-  <script src="./js/cat.js?v=8"></script>
-  <script src="./js/support.js?v=8"></script>
-  <script src="./js/loader.js?v=8"></script>
-  <script src="./js/foodart.js?v=8"></script>
-  <script src="./js/runner.js?v=8"></script>
-  <script src="./js/client.js?v=8"></script>
-  <script src="./js/ambient.js?v=8"></script>
-  <script src="./js/cloud-sync.js?v=8"></script>
-  <script src="./js/native.js?v=8"></script>
+  <script src="./js/rivne_geo.js?v=10"></script>
+  <script src="./js/qrcode.js?v=10"></script>
+  <script src="./js/core.js?v=10"></script>
+  <script src="./js/data.js?v=10"></script>
+  <script src="./js/cloud.js?v=10"></script>
+  <script src="./js/chat.js?v=10"></script>
+  <script src="./js/fx.js?v=10"></script>
+  <script src="./js/home.js?v=10"></script>
+  <script src="./js/picker.js?v=10"></script>
+  <script src="./js/maplibre-gl.js?v=10"></script>
+  <script src="./js/livemap.js?v=10"></script>
+  <script src="./js/firebase-config.js?v=10"></script>
+  <script src="./js/hello.js?v=10"></script>
+  <script src="./js/cat.js?v=10"></script>
+  <script src="./js/support.js?v=10"></script>
+  <script src="./js/loader.js?v=10"></script>
+  <script src="./js/foodart.js?v=10"></script>
+  <script src="./js/runner.js?v=10"></script>
+  <script src="./js/client.js?v=10"></script>
+  <script src="./js/ambient.js?v=10"></script>
+  <script src="./js/cloud-sync.js?v=10"></script>
+  <script src="./js/native.js?v=10"></script>
   <script>
     (function () {
       'use strict';
@@ -259,17 +266,9 @@
 
       if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('./sw.js?v=8', { scope: './' }).then(function (reg) {
+          navigator.serviceWorker.register('./sw.js?v=10', { scope: './' }).then(function (reg) {
             reg.update().catch(function () {});
           }).catch(function () {});
-        });
-        navigator.serviceWorker.addEventListener('controllerchange', function () {
-          try {
-            if (!sessionStorage.getItem('cg_sw_v8')) {
-              sessionStorage.setItem('cg_sw_v8', '1');
-              location.reload();
-            }
-          } catch (e) {}
         });
       }
 

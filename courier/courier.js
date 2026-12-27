@@ -757,9 +757,6 @@ document.addEventListener('click', async (e) => {
 });
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js?v=9').then((r) => r.update().catch(() => {})).catch(() => {});
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    try { if (!sessionStorage.getItem('cgc_sw_v9')) { sessionStorage.setItem('cgc_sw_v9', '1'); location.reload(); } } catch {}
-  });
+  navigator.serviceWorker.register('sw.js?v=10').then((r) => r.update().catch(() => {})).catch(() => {});
 }
 if (me) start(); else login();

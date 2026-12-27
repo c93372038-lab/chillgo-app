@@ -1,10 +1,29 @@
 const DB = 'https://' + 'chill-go-4efcf-default-rtdb' + '.firebaseio.com';
 const PAY = 45;
 const $ = (s) => document.querySelector(s);
-const NAMES = { awaiting_payment: 'Чекає оплати', new: 'Чекає оплати', paid_new: 'Оплачено', cooking: 'Готується', ready_for_pickup: 'Готове', delivered: 'Доставлено', cancelled: 'Скасовано' };
-const STAGES = { arrived_at_venue: 'Кур’єр у закладі', picked_up: 'Кур’єр забрав', arrived_at_client: 'Кур’єр у клієнта', delivered: 'Доставив' };
-const url = (p) => DB + p + '.json';
+const NAMES = {
+  awaiting_payment: 'Чекає оплати',
+  new: 'На перевірці',
+  paid_new: 'Оплачено / Передано закладу',
+  cooking: 'Готується',
+  ready_for_pickup: 'Готове до видачі',
+  delivered: 'Доставлено',
+  cancelled: 'Скасовано',
+  rejected: 'Відхилено'
+};
+const STAGES = {
+  assigned: 'Кур’єр прямує до закладу',
+  arrived_at_venue: 'Кур’єр у закладі',
+  picked_up: 'Кур’єр забрав і везе',
+  arrived_at_client: 'Кур’єр біля клієнта',
+  delivered: 'Доставив'
+};
+const WAIT = ['awaiting_payment', 'new'];
+const NOW = { '.sv': 'timestamp' };
+const ADMIN_NAME = 'Модератор ChillGo';
+const RANK = { awaiting_payment: 0, new: 0, paid_new: 1, cooking: 2, ready_for_pickup: 3, delivered: 4 };
 
+const url = (p) => DB + p + '.json';
 async function req(path, method = 'GET', body) {
   const r = await fetch(url(path), {
     method,
@@ -14,7 +33,6 @@ async function req(path, method = 'GET', body) {
   if (!r.ok) throw new Error('Firebase ' + r.status);
   return r.json();
 }
-
 async function tx(path, fn) {
   for (let i = 0; i < 3; i++) {
     const r = await fetch(url(path), { cache: 'no-store', headers: { 'X-Firebase-ETag': 'true' } });
@@ -27,52 +45,27 @@ async function tx(path, fn) {
   }
   return false;
 }
-
 function clean(v) {
   if (typeof v === 'string') return v.replace(/[<>]/g, '').replace(/"/g, '”').replace(/'/g, '’');
+  if (Array.isArray(v)) return v.map(clean);
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, clean(x)]));
   return v;
 }
-
 function toast(text) {
   const el = $('#toast');
   if (!el) return;
   el.textContent = text;
-  setTimeout(() => { if ($('#toast')) $('#toast').textContent = ''; }, 4000);
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => { if ($('#toast')) $('#toast').textContent = ''; }, 4000);
 }
-
 async function run(fn) {
-  try {
-    await fn();
-  } catch (e) {
-    toast('Помилка зв’язку: ' + e.message);
-  }
+  try { await fn(); } catch (e) { toast('Помилка зв’язку: ' + e.message); }
 }
 
 const tel = (p) => 'tel:' + String(p || '').replace(/[^+\d]/g, '');
-const items = (o) => Object.values(o.items || {}).map((i) => `${i.qty} × ${i.name}`).join(', ');
-async function loadVenues() { return clean((await req('/venues')) || {}); }
-
-function watchOrders(cb) {
-  let busy = false;
-  async function load() {
-    if (busy) return;
-    busy = true;
-    await run(async () => {
-      const raw = (await req('/orders')) || {};
-      await cb(
-        Object.entries(raw)
-          .filter(([k, o]) => /^[\w-]+$/.test(k) && o)
-          .map(([k, o]) => ({ ...clean(o), key: k }))
-          .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
-      );
-    });
-    busy = false;
-  }
-  setInterval(() => { if (!document.hidden) load(); }, 3000);
-  load();
-  return load;
-}
+const itemsText = (o) => Object.values(o.items || {}).map((i) => `${i.qty} × ${i.name}`).join(', ');
+const stamp = (ms) => (ms ? new Date(ms).toLocaleString('uk-UA', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
+const todayStr = () => new Date().toDateString();
 
 let audio;
 document.addEventListener('pointerdown', () => {
@@ -81,29 +74,31 @@ document.addEventListener('pointerdown', () => {
   audio = audio || new A();
   audio.resume();
 });
-
 function chime() {
   if (!audio || audio.state !== 'running') return;
   [660, 880, 660].forEach((f, i) => {
-    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * 0.25;
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * 0.22;
     o.frequency.value = f;
     g.gain.setValueAtTime(0.2, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
-    o.connect(g);
-    g.connect(audio.destination);
-    o.start(t);
-    o.stop(t + 0.4);
+    o.connect(g); g.connect(audio.destination);
+    o.start(t); o.stop(t + 0.4);
   });
 }
 
-/* ---------- Адмін-панель ---------- */
-let orders = [], venues = {}, seen = null;
-const WAIT = ['awaiting_payment', 'new'];
+/* ---------- Глобальний стан диспетчерської ---------- */
+let orders = [], venues = {}, couriers = {}, users = {}, tickets = [];
+let seenPending = null, heardTickets = null;
+let tab = 'payments';
+let orderFilter = 'all', orderQuery = '';
+let venueQuery = '', courierQuery = '', userQuery = '';
+let supFilter = 'open', selectedTicket = null, ticketOrder, orderSeq = 0;
+const drafts = {}, failedReplies = {};
 
 function patchFor(o, status) {
   const now = Date.now(), n = { ...o, status };
   const drop = (...keys) => keys.forEach((k) => delete n[k]);
-  if (status === 'cancelled') return n;
+  if (status === 'cancelled' || status === 'rejected') return n;
   if (WAIT.includes(status) || status === 'paid_new') {
     drop('acceptedAt', 'readyAt', 'kitchenReady', 'kitchenStatus', 'courierId', 'courierName', 'courierPhone', 'courierTransport', 'courierPay', 'courierStage', 'deliveredAt');
     if (status === 'paid_new') n.paidAt = o.paidAt || now; else drop('paidAt');
@@ -118,164 +113,323 @@ function patchFor(o, status) {
   return n;
 }
 
-function card(o, pending) {
-  const c = o.customer || {}, v = venues[o.venueId] || {};
-  const isTransfer = o.payment === 'transfer';
-  const pay = isTransfer ? 'Переказ (QR)' + (o.claimed ? ' · клієнт натиснув «Оплатив» ✓' : ' · очікуємо переказ') : 'Готівка (потрібне підтвердження)';
-  const statusLabel = pending ? (isTransfer ? (o.claimed ? 'Перевірити оплату' : 'Чекає оплати') : 'Підтвердити готівку') : (NAMES[o.status] || o.status);
-  const approveText = isTransfer ? 'Оплату отримано ✓' : 'Підтвердити замовлення (готівка) ✓';
-  return `<article class="ticket ${pending ? 'new' : ''}">
-    <div class="row"><span class="num grow">№${o.id || o.key}</span><b>${statusLabel}</b></div>
-    ${o.courierStage ? `<div class="mut">${STAGES[o.courierStage] || ''}</div>` : ''}
-    <div><b>${v.name || 'Невідомий заклад'}</b>${v.phone ? ` · <a href="${tel(v.phone)}">📞 Заклад</a>` : ''}<div class="mut">${items(o)}</div></div>
-    <div><b>${c.name || ''}</b> <a href="${tel(c.phone)}">${c.phone || ''}</a><br>${c.address || ''}</div>
-    <div><span class="num">${+o.total || 0} ₴</span> <span class="mut">${pay}${o.courierName ? ', кур’єр ' + o.courierName : ''}${o.courierPhone ? ` (<a href="${tel(o.courierPhone)}">📞</a>)` : ''}</span></div>
-    ${pending ? `<button class="pri big" data-set="paid_new" data-key="${o.key}">${approveText}</button><button class="danger" data-set="cancelled" data-key="${o.key}">Скасувати</button>`
-      : `<label>Змінити статус вручну<select data-key="${o.key}">${Object.entries(NAMES).filter(([k]) => k !== 'new').map(([k, t]) => `<option value="${k}" ${k === o.status ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`}</article>`;
-}
-
-function render() {
-  const main = $('main');
-  if (!main) return;
-  const pending = orders.filter((o) => WAIT.includes(o.status));
-  const active = orders.filter((o) => !WAIT.includes(o.status) && !['delivered', 'cancelled'].includes(o.status));
-  const closed = orders.filter((o) => ['delivered', 'cancelled'].includes(o.status));
-  const paid = orders.filter((o) => o.paidAt && o.status !== 'cancelled');
-  const sum = (a, f) => a.reduce((s, o) => s + (+f(o) || 0), 0);
-  const stat = (t, v) => `<div class="ticket"><span class="mut">${t}</span><span class="num">${v}</span></div>`;
-  const grid = (a, p, empty) => `<div class="grid">${a.map((o) => card(o, p)).join('') || `<p class="mut">${empty}</p>`}</div>`;
-  document.title = (pending.length ? `(${pending.length}) ` : '') + 'ChillGo Admin';
-  main.innerHTML = `<h2>Перевірка оплати (${pending.length})</h2>${grid(pending, true, 'Усі оплати перевірені.')}
-    <h2>Огляд платформи</h2><div class="grid">${stat('Оборот оплачених замовлень', sum(paid, (o) => o.total) + ' ₴')}${stat('З них доставлено', sum(paid.filter((o) => o.status === 'delivered'), (o) => o.total) + ' ₴')}${stat('Виплати кур’єрам', sum(paid.filter((o) => o.status === 'delivered'), (o) => o.courierPay) + ' ₴')}</div>
-    <h2>Активні (${active.length})</h2>${grid(active, false, 'Активних замовлень немає.')}
-    <details ${main.querySelector('details')?.open ? 'open' : ''}><summary>Завершені, останні 30</summary>${grid(closed.slice(0, 30), false, 'Ще немає.')}</details>`;
-}
-
 async function setStatus(key, status, from) {
   await run(async () => {
     const ok = await tx('/orders/' + key, (o) => (from && !from.includes(o.status) ? null : patchFor(o, status)));
     if (!ok) toast('Замовлення вже змінилося. Перевірте статус.');
+    else toast('Статус оновлено ✓');
   });
-  if (reload) reload();
+  await refreshAll();
 }
 
-document.addEventListener('click', (e) => {
-  const b = e.target.closest('[data-set]');
-  if (!b) return;
-  if (b.dataset.set === 'cancelled' && !confirm('Скасувати замовлення?')) return;
-  b.disabled = true;
-  setStatus(b.dataset.key, b.dataset.set, WAIT);
-});
+function statusBadge(o) {
+  if (WAIT.includes(o.status)) return `<span class="badge amber">${o.payment === 'cash' ? 'Готівка · перевірка' : (o.claimed ? 'Оплатив · перевірити' : 'Чекає оплати')}</span>`;
+  if (o.status === 'paid_new') return '<span class="badge blue">Передано закладу</span>';
+  if (o.status === 'cooking') return '<span class="badge amber">Готується</span>';
+  if (o.status === 'ready_for_pickup') return '<span class="badge green">Готове до видачі</span>';
+  if (o.status === 'delivered') return '<span class="badge green">Доставлено ✓</span>';
+  return `<span class="badge red">${NAMES[o.status] || o.status}</span>`;
+}
 
-document.addEventListener('change', (e) => {
-  const k = e.target.dataset.key;
-  if (k) setStatus(k, e.target.value);
-});
+function orderCard(o, pendingMode) {
+  const c = o.customer || {}, v = venues[o.venueId] || {};
+  const isTransfer = o.payment === 'transfer';
+  const payText = isTransfer
+    ? 'Переказ (QR)' + (o.claimed ? ' · клієнт натиснув «Оплатив» ✓' : ' · очікуємо переказ')
+    : 'Готівка';
+  const approveText = isTransfer ? 'Оплату отримано ✓' : 'Підтвердити замовлення (готівка) ✓';
+  const calls = [
+    c.phone ? `<a class="call-btn" href="${tel(c.phone)}">📞 Клієнт</a>` : '',
+    v.phone ? `<a class="call-btn alt" href="${tel(v.phone)}">📞 Заклад</a>` : '',
+    o.courierPhone ? `<a class="call-btn alt" href="${tel(o.courierPhone)}">📞 Кур’єр</a>` : ''
+  ].filter(Boolean).join('');
 
-let reload;
-const start = () => (reload = watchOrders(async (list) => {
-  if (list.some((o) => !venues[o.venueId])) venues = await loadVenues();
-  const ids = list.filter((o) => WAIT.includes(o.status)).map((o) => o.key);
-  if (seen && ids.some((k) => !seen.has(k))) chime();
-  seen = new Set(ids);
-  const changed = JSON.stringify(list) !== JSON.stringify(orders);
-  orders = list;
-  if (changed || !$('main')?.innerHTML) render();
-  if (changed) loadTicketOrder();
-}));
+  return `<article class="ticket ${pendingMode ? 'new' : ''}">
+    <div class="row">
+      <span class="num grow">№${o.id || o.key}</span>
+      ${statusBadge(o)}
+    </div>
+    <div class="mut">${stamp(o.createdAt)}${o.courierStage ? ' · <b>' + (STAGES[o.courierStage] || o.courierStage) + '</b>' : ''}</div>
+    <div><b>🏪 ${v.name || 'Невідомий заклад'}</b><div class="mut">${itemsText(o) || '—'}</div></div>
+    <div><b>👤 ${c.name || 'Клієнт'}</b> · <span class="mut">${c.phone || ''}</span><br><span class="mut">📍 ${c.address || o.customerAddress || '—'}</span></div>
+    ${o.courierName ? `<div class="mut">🛵 Кур’єр: <b>${o.courierName}</b>${o.courierTransport ? ' (' + o.courierTransport + ')' : ''}</div>` : ''}
+    <div class="row"><span class="num">${+o.total || 0} ₴</span><span class="mut grow">${payText}</span></div>
+    ${calls ? `<div class="call-row">${calls}</div>` : ''}
+    ${pendingMode
+      ? `<div class="row"><button class="pri grow" data-set="paid_new" data-key="${o.key}">${approveText}</button><button class="danger" data-set="cancelled" data-key="${o.key}">Скасувати</button></div>`
+      : `<div class="row"><button type="button" class="grow" data-inspect="${o.key}">🔍 Деталі та керування</button></div>`}
+  </article>`;
+}
 
-/* ---------- Підтримка: /support_tickets ---------- */
-const NOW = { '.sv': 'timestamp' };
-const ADMIN = 'Адміністратор ChillGo';
-const RANK = { awaiting_payment: 0, new: 0, paid_new: 1, cooking: 2, ready_for_pickup: 3, delivered: 4 };
-let tickets = [], selected = null, tab = 'orders', heard = null, ticketOrder, orderSeq = 0;
-const drafts = {}, failedReplies = {};
-const unread = (t) => (t.lastUserAt || 0) > (t.adminReadAt || 0);
+function openOrderModal(key) {
+  const o = orders.find((x) => x.key === key);
+  if (!o) return;
+  const c = o.customer || {}, v = venues[o.venueId] || {};
+  const dlg = $('#order-modal');
+  const calls = [
+    c.phone ? `<a class="call-btn" href="${tel(c.phone)}">📞 Клієнт (${c.phone})</a>` : '',
+    v.phone ? `<a class="call-btn alt" href="${tel(v.phone)}">📞 Заклад (${v.phone})</a>` : '',
+    o.courierPhone ? `<a class="call-btn alt" href="${tel(o.courierPhone)}">📞 Кур’єр (${o.courierPhone})</a>` : ''
+  ].filter(Boolean).join('');
+
+  dlg.innerHTML = `<div class="stack">
+    <div class="row"><h2 class="grow">Замовлення №${o.id || o.key}</h2>${statusBadge(o)}<button type="button" data-close-modal>✕</button></div>
+    <div class="call-row">${calls || '<span class="mut">Телефони не вказані</span>'}</div>
+    <article class="ticket" style="box-shadow:none">
+      <dl>
+        <dt>Створено</dt><dd>${stamp(o.createdAt)}</dd>
+        <dt>Заклад</dt><dd>${v.name || '—'} (${v.address || ''})</dd>
+        <dt>Страви</dt><dd>${itemsText(o) || '—'}</dd>
+        <dt>Клієнт</dt><dd>${c.name || '—'} · ${c.phone || ''}</dd>
+        <dt>Адреса</dt><dd>${c.address || o.customerAddress || '—'}</dd>
+        <dt>Коментар</dt><dd>${o.comment || '—'}</dd>
+        <dt>Сума</dt><dd>${+o.total || 0} ₴ (доставка ${+o.fee || 0} ₴${o.discount ? ', знижка −' + o.discount + ' ₴' : ''})</dd>
+        <dt>Оплата</dt><dd>${o.payment === 'transfer' ? 'Переказ (QR)' : 'Готівка'}${o.paidAt ? ' · Підтверджено ' + stamp(o.paidAt) : (o.claimed ? ' · Клієнт натиснув «Оплатив»' : ' · Не підтверджено')}</dd>
+        <dt>Кур’єр</dt><dd>${o.courierName ? o.courierName + ' · ' + (STAGES[o.courierStage] || 'призначений') : 'Ще не призначений'}</dd>
+      </dl>
+    </article>
+    <div class="timeline">
+      <b>Хронологія</b>
+      <div class="tl-row"><span>Створено</span><span>${stamp(o.createdAt)}</span></div>
+      <div class="tl-row"><span>Підтверджено модератором</span><span>${stamp(o.paidAt)}</span></div>
+      <div class="tl-row"><span>Прийнято закладом</span><span>${stamp(o.acceptedAt)}</span></div>
+      <div class="tl-row"><span>Готово на кухні</span><span>${stamp(o.readyAt)}</span></div>
+      <div class="tl-row"><span>Доставлено</span><span>${stamp(o.deliveredAt)}</span></div>
+    </div>
+    <label>Змінити статус вручну
+      <select data-manual-key="${o.key}">
+        ${Object.entries(NAMES).map(([k, t]) => `<option value="${k}" ${k === o.status ? 'selected' : ''}>${t}</option>`).join('')}
+      </select>
+    </label>
+    ${WAIT.includes(o.status) ? `<button class="pri big" data-set="paid_new" data-key="${o.key}">${o.payment === 'transfer' ? 'Оплату отримано ✓' : 'Підтвердити замовлення ✓'}</button>` : ''}
+    ${!['delivered', 'cancelled'].includes(o.status) ? `<button class="danger big" data-set="cancelled" data-key="${o.key}" data-any="1">Скасувати замовлення</button>` : ''}
+  </div>`;
+  if (!dlg.open) dlg.showModal();
+}
+
+/* ---------- KPI та оновлення бейджів ---------- */
+function kpiHtml() {
+  const pending = orders.filter((o) => WAIT.includes(o.status)).length;
+  const active = orders.filter((o) => !WAIT.includes(o.status) && !['delivered', 'cancelled', 'rejected'].includes(o.status)).length;
+  const onlineCouriers = Object.values(couriers).filter((c) => c && c.online).length;
+  const openSup = tickets.filter((t) => t.status !== 'closed').length;
+  const paidSum = orders.filter((o) => o.paidAt && o.status !== 'cancelled').reduce((s, o) => s + (+o.total || 0), 0);
+  return `<div class="kpi-strip">
+    <div class="kpi ${pending ? 'warn' : 'ok'}"><span>На перевірці</span><b>${pending}</b></div>
+    <div class="kpi"><span>Активні в роботі</span><b>${active}</b></div>
+    <div class="kpi ok"><span>Кур’єрів онлайн</span><b>${onlineCouriers}</b></div>
+    <div class="kpi ${openSup ? 'warn' : ''}"><span>Звернень у підтримку</span><b>${openSup}</b></div>
+    <div class="kpi ok"><span>Оборот оплачених</span><b>${paidSum} ₴</b></div>
+  </div>`;
+}
+
+function updateNavBadges() {
+  const pending = orders.filter((o) => WAIT.includes(o.status)).length;
+  const active = orders.filter((o) => !['delivered', 'cancelled', 'rejected'].includes(o.status)).length;
+  const unreadSup = tickets.filter(unreadTicket).length;
+  const onlineCur = Object.values(couriers).filter((c) => c && c.online).length;
+  const set = (id, val) => { const el = $(id); if (el) el.textContent = val ? ` (${val})` : ''; };
+  set('#cnt-pay', pending);
+  set('#cnt-ord', active);
+  set('#cnt-sup', unreadSup);
+  set('#cnt-ven', Object.keys(venues).length);
+  set('#cnt-cur', onlineCur);
+  set('#cnt-usr', Object.keys(users).length);
+  document.title = (pending + unreadSup ? `(${pending + unreadSup}) ` : '') + 'ChillGo Модератор';
+}
+
+/* ---------- Рендер усіх вкладок ---------- */
+function renderMain() {
+  updateNavBadges();
+  if (tab === 'support') return;
+  const main = $('#view-main');
+  if (!main) return;
+
+  const activeEl = document.activeElement;
+  const focusId = activeEl && main.contains(activeEl) && activeEl.id ? activeEl.id : null;
+  const selPos = focusId && activeEl.selectionStart != null ? [activeEl.selectionStart, activeEl.selectionEnd] : null;
+
+  if (tab === 'payments') {
+    const pending = orders.filter((o) => WAIT.includes(o.status));
+    const recentPaid = orders.filter((o) => o.paidAt && o.status !== 'cancelled').slice(0, 12);
+    main.innerHTML = `${kpiHtml()}
+      <h2>💳 Перевірка оплат і підтвердження (${pending.length})</h2>
+      <div class="grid">${pending.map((o) => orderCard(o, true)).join('') || '<p class="mut">Усі оплати перевірені. Нові замовлення з’являться тут зі звуковим сигналом.</p>'}</div>
+      <details><summary>Останні підтверджені (${recentPaid.length})</summary>
+        <div class="grid">${recentPaid.map((o) => orderCard(o, false)).join('') || '<p class="mut">Поки порожньо.</p>'}</div>
+      </details>`;
+  } else if (tab === 'orders') {
+    const q = orderQuery.trim().toLowerCase();
+    const list = orders.filter((o) => {
+      if (orderFilter === 'active' && ['delivered', 'cancelled', 'rejected'].includes(o.status)) return false;
+      if (orderFilter === 'cooking' && !['paid_new', 'cooking', 'ready_for_pickup'].includes(o.status)) return false;
+      if (orderFilter === 'delivery' && !['picked_up', 'arrived_at_client'].includes(o.courierStage)) return false;
+      if (orderFilter === 'delivered' && o.status !== 'delivered') return false;
+      if (orderFilter === 'cancelled' && !['cancelled', 'rejected'].includes(o.status)) return false;
+      if (!q) return true;
+      const v = venues[o.venueId] || {}, c = o.customer || {};
+      const hay = [o.id, o.key, c.name, c.phone, c.address, v.name, o.courierName, o.courierPhone, itemsText(o)].join(' ').toLowerCase();
+      return hay.includes(q);
+    });
+    const fChip = (id, label) => `<button type="button" class="chip ${orderFilter === id ? 'on' : ''}" data-ofilter="${id}">${label}</button>`;
+    main.innerHTML = `${kpiHtml()}
+      <div class="toolbar">
+        <div class="search-box">
+          <input id="q-orders" type="search" placeholder="🔍 Пошук: № замовлення, телефон, ім’я, заклад, кур’єр, адреса…" value="${clean(orderQuery)}">
+          ${orderQuery ? '<button type="button" data-clear="orders">✕</button>' : ''}
+        </div>
+        <div class="chips">
+          ${fChip('all', 'Усі (' + orders.length + ')')}
+          ${fChip('active', 'Активні')}
+          ${fChip('cooking', 'На кухні')}
+          ${fChip('delivery', 'У дорозі')}
+          ${fChip('delivered', 'Доставлені')}
+          ${fChip('cancelled', 'Скасовані')}
+        </div>
+      </div>
+      <div class="mut">Знайдено замовлень: <b>${list.length}</b></div>
+      <div class="grid">${list.slice(0, 60).map((o) => orderCard(o, WAIT.includes(o.status))).join('') || '<p class="mut">За вашим запитом замовлень не знайдено.</p>'}</div>`;
+  } else if (tab === 'venues') {
+    const q = venueQuery.trim().toLowerCase();
+    const list = Object.values(venues).filter((v) => v && v.id && (!q || [v.name, v.address, v.phone, v.ownerName].join(' ').toLowerCase().includes(q)));
+    main.innerHTML = `
+      <div class="toolbar"><div class="search-box"><input id="q-venues" type="search" placeholder="🔍 Пошук закладу за назвою, адресою або телефоном…" value="${clean(venueQuery)}"></div></div>
+      <h2>🏪 Заклади Рівного (${list.length})</h2>
+      <div class="grid">${list.map((v) => {
+        const vOrders = orders.filter((o) => o.venueId === v.id && o.status !== 'cancelled');
+        const open = v.work === 'open';
+        return `<article class="ticket">
+          <div class="row"><b class="grow">${v.name}</b><span class="badge ${open ? 'green' : 'red'}">${open ? 'Відкрито' : 'Пауза / Закрито'}</span></div>
+          <div class="mut">📍 ${v.address || 'Рівне'} · 🕒 ${v.hours || '10:00–22:00'} · ⏱ ${v.eta || '20–30'} хв</div>
+          <div class="mut">Страв у меню: <b>${Object.values(v.menu || {}).length}</b> · Доставка: <b>${v.fee ?? PAY} ₴</b> · Замовлень: <b>${vOrders.length}</b></div>
+          <div class="call-row">
+            ${v.phone ? `<a class="call-btn" href="${tel(v.phone)}">📞 Подзвонити (${v.phone})</a>` : ''}
+            <button type="button" class="${open ? 'danger' : 'pri'}" data-toggle-venue="${v.id}" data-work="${open ? 'closed' : 'open'}">${open ? 'Поставити на паузу' : 'Відкрити заклад'}</button>
+          </div>
+        </article>`;
+      }).join('') || '<p class="mut">Закладів не знайдено.</p>'}</div>`;
+  } else if (tab === 'couriers') {
+    const q = courierQuery.trim().toLowerCase();
+    const list = Object.values(couriers).filter((c) => c && c.id && (!q || [c.name, c.phone, c.transport].join(' ').toLowerCase().includes(q)))
+      .sort((a, b) => Number(!!b.online) - Number(!!a.online));
+    main.innerHTML = `
+      <div class="toolbar"><div class="search-box"><input id="q-couriers" type="search" placeholder="🔍 Пошук кур’єра за ім’ям або телефоном…" value="${clean(courierQuery)}"></div></div>
+      <h2>🛵 Кур’єри (${list.length})</h2>
+      <div class="grid">${list.map((c) => {
+        const activeOrd = orders.find((o) => o.courierId === c.id && !['delivered', 'cancelled'].includes(o.status));
+        const doneAll = orders.filter((o) => o.courierId === c.id && o.status === 'delivered');
+        const todayPay = doneAll.filter((o) => new Date(o.deliveredAt).toDateString() === todayStr()).reduce((s, o) => s + (+o.courierPay || PAY), 0);
+        return `<article class="ticket">
+          <div class="row"><b class="grow">${c.name || 'Кур’єр'}</b><span class="badge ${c.online ? 'green' : 'off'}">${c.online ? '🟢 На лінії' : 'Офлайн'}</span></div>
+          <div class="mut">Транспорт: <b>${c.transport || 'Вело'}</b> · Телефон: ${c.phone || '—'}</div>
+          <div class="mut">Доставок всього: <b>${doneAll.length}</b> · Заробіток сьогодні: <b>${todayPay} ₴</b></div>
+          ${activeOrd ? `<div class="row"><span class="badge amber">Везе №${activeOrd.id || activeOrd.key}</span><button type="button" data-inspect="${activeOrd.key}">Відкрити замовлення</button></div>` : ''}
+          <div class="call-row">${c.phone ? `<a class="call-btn" href="${tel(c.phone)}">📞 Подзвонити кур’єру</a>` : ''}</div>
+        </article>`;
+      }).join('') || '<p class="mut">Кур’єрів ще немає в базі.</p>'}</div>`;
+  } else if (tab === 'users') {
+    const q = userQuery.trim().toLowerCase();
+    const list = Object.values(users).filter((u) => u && u.phone && (!q || [u.name, u.phone, u.email].join(' ').toLowerCase().includes(q)))
+      .sort((a, b) => (b.lastLoginAt || b.createdAt || 0) - (a.lastLoginAt || a.createdAt || 0));
+    main.innerHTML = `
+      <div class="toolbar"><div class="search-box"><input id="q-users" type="search" placeholder="🔍 Пошук клієнта за номером +380 або ім’ям…" value="${clean(userQuery)}"></div></div>
+      <h2>👤 Зареєстровані клієнти (${list.length})</h2>
+      <div class="grid">${list.map((u) => {
+        const tail9 = String(u.phone).slice(-9);
+        const uOrders = orders.filter((o) => String(o.customer?.phone || '').replace(/\D/g, '').slice(-9) === tail9);
+        const spent = uOrders.filter((o) => o.status !== 'cancelled').reduce((s, o) => s + (+o.total || 0), 0);
+        return `<article class="ticket">
+          <div class="row"><b class="grow">${u.name || 'Клієнт'}</b><span class="badge green">✨ ${+u.bonusBalance || 0} ₴ бонусів</span></div>
+          <div class="mut">📱 +${u.phone}${u.email ? ' · ' + u.email : ''}</div>
+          <div class="mut">Замовлень: <b>${uOrders.length}</b> (на ${spent} ₴) · Гра сьогодні: <b>${+u.bonusToday || 0}/5 ₴</b></div>
+          <div class="mut">Реєстрація: ${stamp(u.createdAt)} · Останній вхід: ${stamp(u.lastLoginAt)}</div>
+          <div class="call-row">
+            <a class="call-btn" href="${tel('+' + u.phone)}">📞 Подзвонити клієнту</a>
+            ${uOrders.length ? `<button type="button" class="alt" data-find-phone="${tail9}">📦 Замовлення клієнта</button>` : ''}
+          </div>
+        </article>`;
+      }).join('') || '<p class="mut">Зареєстрованих клієнтів у /users ще немає.</p>'}</div>`;
+  }
+
+  if (focusId) {
+    const inp = document.getElementById(focusId);
+    if (inp) {
+      inp.focus();
+      if (selPos) { try { inp.setSelectionRange(selPos[0], selPos[1]); } catch {} }
+    }
+  }
+}
+
+/* ---------- Підтримка (/support_tickets — лише коли звернувся клієнт або кур’єр) ---------- */
+const unreadTicket = (t) => (t.lastUserAt || 0) > (t.adminReadAt || 0);
 const messagesOf = (t) => Object.values(t?.messages || {}).filter(Boolean).sort((a, b) => a.timestamp - b.timestamp);
-const stamp = (ms) => (ms ? new Date(ms).toLocaleString('uk-UA', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
-const current = () => tickets.find((t) => t.key === selected);
-const badge = (t) => (t.type === 'order'
-  ? `<span class="badge ${t.status === 'closed' ? 'off' : unread(t) ? 'amber' : 'green'}">Замовлення №${clean(String(t.orderNo || t.orderId))}</span>`
-  : '<span class="badge off">Загальне питання</span>');
+const currentTicket = () => tickets.find((t) => t.key === selectedTicket);
+const isCourierTicket = (t) => t.role === 'courier' || t.type === 'courier' || String(t.key || '').startsWith('courier_');
+const ticketBadge = (t) => {
+  if (isCourierTicket(t)) return `<span class="badge blue">🛵 Кур’єр</span>`;
+  if (t.type === 'order') return `<span class="badge ${t.status === 'closed' ? 'off' : unreadTicket(t) ? 'amber' : 'green'}">👤 Замовлення №${clean(String(t.orderNo || t.orderId))}</span>`;
+  return '<span class="badge off">👤 Клієнт · загальне</span>';
+};
 
-function startSupport() {
-  if ($('#tabs')) $('#tabs').hidden = false;
+function initSupportDom() {
   const sup = $('#support');
   if (!sup) return;
-  sup.innerHTML = `<div class="desk">
-    <div class="desk-list"><div id="t-open" class="stack"></div><details id="t-closed-box"><summary id="t-closed-sum">Закриті</summary><div id="t-closed" class="stack"></div></details></div>
-    <div class="desk-view">
-      <p class="mut" id="t-empty">Оберіть звернення зі списку.</p>
-      <div id="t-panel" class="stack" hidden>
-        <div class="row"><button type="button" id="t-back">← Звернення</button><div class="grow" id="t-head"></div><button type="button" class="danger" id="t-close">Закрити звернення</button></div>
-        <div id="t-order"></div>
-        <div id="t-thread" class="thread" aria-live="polite"></div>
-        <form id="t-form" class="row"><input name="text" class="grow" maxlength="1000" placeholder="Відповідь клієнту" autocomplete="off" aria-label="Відповідь клієнту" required><button class="pri">Надіслати</button></form>
+  sup.innerHTML = `<div class="stack">
+    <div class="sup-note">💬 Модератор відповідає лише у зверненнях, які відкрили клієнти або кур’єри через службу підтримки.</div>
+    <div class="chips" id="sup-chips">
+      <button type="button" class="chip on" data-sfilter="open">Усі відкриті</button>
+      <button type="button" class="chip" data-sfilter="client">👤 Клієнти</button>
+      <button type="button" class="chip" data-sfilter="courier">🛵 Кур’єри</button>
+      <button type="button" class="chip" data-sfilter="closed">✓ Закриті</button>
+    </div>
+    <div class="desk">
+      <div class="desk-list"><div id="t-list" class="stack"></div></div>
+      <div class="desk-view">
+        <p class="mut" id="t-empty">Оберіть звернення зі списку зліва.</p>
+        <div id="t-panel" class="stack" hidden>
+          <div class="row"><button type="button" id="t-back">← Звернення</button><div class="grow" id="t-head"></div><button type="button" class="danger" id="t-close">Закрити звернення</button></div>
+          <div id="t-order"></div>
+          <div id="t-thread" class="thread" aria-live="polite"></div>
+          <form id="t-form" class="row"><input name="text" class="grow" maxlength="1000" placeholder="Відповідь у зверненні…" autocomplete="off" required><button class="pri">Надіслати</button></form>
+        </div>
       </div>
-    </div></div>`;
-  if ($('#tabs')) $('#tabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) switchTab(b.dataset.tab); };
+    </div>
+  </div>`;
   sup.addEventListener('click', supportClick);
-  $('#t-form').onsubmit = reply;
-  $('#t-form').elements.text.oninput = (e) => (drafts[selected] = e.target.value);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) markRead(); });
-
-  let busy = false;
-  async function load() {
-    if (busy) return;
-    busy = true;
-    await run(async () => {
-      const raw = (await req('/support_tickets')) || {};
-      tickets = Object.entries(raw)
-        .filter(([k, t]) => /^(order|general)_[\w-]+$/.test(k) && t)
-        .map(([k, t]) => ({ ...t, key: k }))
-        .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-      if (heard && tickets.some((t) => (t.lastUserAt || 0) > (heard[t.key] || 0))) chime();
-      heard = Object.fromEntries(tickets.map((t) => [t.key, t.lastUserAt || 0]));
-      drawTickets();
-      drawThread();
-      markRead();
-    });
-    busy = false;
-  }
-  setInterval(() => { if (!document.hidden) load(); }, 3000);
-  load();
-  setInterval(() => { if (!document.hidden) loadTicketOrder(); }, 5000);
-}
-
-function switchTab(name) {
-  tab = name;
-  if ($('main')) $('main').hidden = name !== 'orders';
-  if ($('#support')) $('#support').hidden = name !== 'support';
-  document.querySelectorAll('#tabs [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
-  if (name === 'support') { markRead(); loadTicketOrder(); scrollThread(); }
-}
-
-function item(t) {
-  const last = t.lastSender === 'admin' ? 'Ви: ' : '';
-  return `<button type="button" class="titem ${t.key === selected ? 'on' : ''}" data-ticket="${t.key}">
-    <span class="row">${badge(t)}<span class="grow mut right">${stamp(t.updatedAt)}</span>${unread(t) ? '<i class="dot" aria-label="Непрочитане"></i>' : ''}</span>
-    <b>${clean(t.userName || 'Без імені')}</b><span class="mut">+${clean(String(t.userPhone || ''))}</span>
-    <span class="preview">${last}${clean(String(t.lastMessage || ''))}</span></button>`;
+  $('#t-form').onsubmit = replyTicket;
+  $('#t-form').elements.text.oninput = (e) => (drafts[selectedTicket] = e.target.value);
 }
 
 function drawTickets() {
-  if (!$('#t-open')) return;
-  const open = tickets.filter((t) => t.status !== 'closed'), closed = tickets.filter((t) => t.status === 'closed');
-  $('#t-open').innerHTML = open.map(item).join('') || '<p class="mut">Відкритих звернень немає.</p>';
-  $('#t-closed').innerHTML = closed.slice(0, 30).map(item).join('');
-  $('#t-closed-sum').textContent = `Закриті (${closed.length})`;
-  const n = tickets.filter(unread).length;
-  if ($('#sup-count')) $('#sup-count').textContent = n ? ` (${n})` : '';
+  if (!$('#t-list')) return;
+  const list = tickets.filter((t) => {
+    if (supFilter === 'closed') return t.status === 'closed';
+    if (t.status === 'closed') return false;
+    if (supFilter === 'courier') return isCourierTicket(t);
+    if (supFilter === 'client') return !isCourierTicket(t);
+    return true;
+  });
+  $('#t-list').innerHTML = list.map((t) => {
+    const last = t.lastSender === 'admin' ? 'Ви: ' : '';
+    return `<button type="button" class="titem ${t.key === selectedTicket ? 'on' : ''}" data-ticket="${t.key}">
+      <span class="row">${ticketBadge(t)}<span class="grow mut right">${stamp(t.updatedAt)}</span>${unreadTicket(t) ? '<i class="dot"></i>' : ''}</span>
+      <b>${clean(t.userName || 'Без імені')}</b>
+      <span class="mut">+${clean(String(t.userPhone || '').replace(/^\+/, ''))}</span>
+      <span class="preview">${last}${clean(String(t.lastMessage || ''))}</span>
+    </button>`;
+  }).join('') || '<p class="mut">Звернень у цій категорії немає.</p>';
+  document.querySelectorAll('#sup-chips [data-sfilter]').forEach((b) => b.classList.toggle('on', b.dataset.sfilter === supFilter));
 }
 
 function drawThread() {
-  const t = current();
+  const t = currentTicket();
   if (!$('#t-panel')) return;
   $('#t-panel').hidden = !t;
   $('#t-empty').hidden = !!t;
   $('.desk')?.classList.toggle('viewing', !!t);
   if (!t) return;
-  $('#t-head').innerHTML = `${badge(t)}<div><b>${clean(t.userName || 'Без імені')}</b> <a href="${tel('+' + t.userPhone)}">+${clean(String(t.userPhone || ''))}</a></div>`;
+  const phoneClean = String(t.userPhone || '').replace(/^\+/, '');
+  $('#t-head').innerHTML = `${ticketBadge(t)} <b>${clean(t.userName || 'Без імені')}</b> <a class="call-btn" style="padding:4px 8px;margin-left:6px" href="${tel('+' + phoneClean)}">📞 +${clean(phoneClean)}</a>`;
   $('#t-close').hidden = t.status === 'closed';
   const box = $('#t-thread'), messages = messagesOf(t), sig = t.key + JSON.stringify(messages);
   if (box.dataset.sig === sig) return;
@@ -284,157 +438,258 @@ function drawThread() {
   box.replaceChildren(...messages.map((m) => {
     const p = document.createElement('p'), who = document.createElement('b'), when = document.createElement('small');
     p.className = m.sender === 'admin' ? 'mine' : '';
-    who.textContent = m.sender === 'admin' ? ADMIN : t.userName || 'Клієнт';
+    who.textContent = m.sender === 'admin' ? ADMIN_NAME : (isCourierTicket(t) ? '🛵 ' : '👤 ') + (t.userName || 'Користувач');
     when.textContent = stamp(m.timestamp);
     p.append(who, String(m.text), when);
     return p;
   }));
-  if (atEnd) scrollThread();
+  if (atEnd) box.scrollTop = box.scrollHeight;
 }
 
-const scrollThread = () => { const b = $('#t-thread'); if (b) b.scrollTop = b.scrollHeight; };
-
-function markRead() {
-  const t = current();
-  if (!t || tab !== 'support' || document.hidden || !unread(t)) return;
+function markTicketRead() {
+  const t = currentTicket();
+  if (!t || tab !== 'support' || document.hidden || !unreadTicket(t)) return;
   t.adminReadAt = t.lastUserAt;
-  drawTickets();
+  drawTickets(); updateNavBadges();
   req('/support_tickets/' + t.key, 'PATCH', { adminReadAt: t.lastUserAt }).catch(() => {});
 }
 
-function select(key) {
-  selected = key;
-  const t = current();
+function selectTicket(key) {
+  selectedTicket = key;
   ticketOrder = undefined;
   if ($('#t-order')) { $('#t-order').innerHTML = ''; $('#t-order').dataset.sig = ''; }
   if ($('#t-thread')) $('#t-thread').dataset.sig = '';
   if ($('#t-form')) $('#t-form').elements.text.value = drafts[key] || '';
-  drawTickets();
-  drawThread();
-  markRead();
-  if (t) loadTicketOrder();
+  drawTickets(); drawThread(); markTicketRead();
+  if (currentTicket()) loadTicketOrder();
 }
 
 async function loadTicketOrder() {
-  const t = current(), n = ++orderSeq;
-  if (!t || tab !== 'support' || t.type !== 'order' || !/^[\w-]+$/.test(t.orderId || '')) return;
+  const t = currentTicket(), n = ++orderSeq;
+  if (!t || tab !== 'support' || !/^[\w-]+$/.test(t.orderId || '')) return;
   try {
     const o = await req('/orders/' + t.orderId);
-    if (o && !venues[o.venueId]) venues = await loadVenues();
-    if (n !== orderSeq || selected !== t.key) return;
+    if (n !== orderSeq || selectedTicket !== t.key) return;
     ticketOrder = o ? { ...clean(o), key: t.orderId } : null;
-    drawOrder();
-  } catch (e) {}
+    drawTicketOrder();
+  } catch {}
 }
 
-function drawOrder() {
+function drawTicketOrder() {
   const o = ticketOrder, box = $('#t-order');
   if (!box) return;
-  const sig = JSON.stringify([o, venues[o?.venueId]?.name]);
-  if (box.dataset.sig === sig) return;
-  box.dataset.sig = sig;
-  if (!o) { box.innerHTML = '<article class="ticket"><span class="mut">Замовлення не знайдено в /orders.</span></article>'; return; }
+  if (!o) { box.innerHTML = ''; return; }
   const done = ['delivered', 'cancelled'].includes(o.status), rank = RANK[o.status] ?? 0;
-  const method = o.payment === 'transfer' ? 'переказ' : 'готівка';
-  const paid = o.paidAt ? `Оплачено (${method})` : `Не оплачено (${method})${o.claimed ? ', клієнт повідомив про оплату' : ''}`;
-  const btn = (status, label, cls = '') => `<button type="button" class="${cls}" data-order="${o.key}" data-to="${status}" data-from="${o.status}">${label}</button>`;
-  const actions = done ? '' : [
+  const v = venues[o.venueId] || {};
+  const btn = (status, label, cls = '') => `<button type="button" class="${cls}" data-torder="${o.key}" data-to="${status}" data-from="${o.status}">${label}</button>`;
+  const acts = done ? '' : [
     WAIT.includes(o.status) ? btn('paid_new', 'Оплату отримано ✓', 'pri') : '',
     ...['cooking', 'ready_for_pickup', 'delivered'].filter((s) => RANK[s] > rank).map((s) => btn(s, NAMES[s])),
     btn('cancelled', 'Скасувати', 'danger')
   ].join('');
   box.innerHTML = `<article class="ticket">
-    <div class="row"><span class="num grow">№${o.id || o.key}</span><b>${NAMES[o.status] || o.status || ''}</b></div>
-    <dl><dt>Заклад</dt><dd>${venues[o.venueId]?.name || 'Невідомий заклад'}</dd>
-    <dt>Страви</dt><dd>${items(o) || '—'}</dd>
-    <dt>Сума</dt><dd><b>${+o.total || 0} ₴</b></dd>
-    <dt>Оплата</dt><dd>${paid}</dd>
-    <dt>Кур’єр</dt><dd>${o.courierId ? (o.courierName || 'призначений') + ', ' + (STAGES[o.courierStage] || 'прямує до закладу') : 'ще не призначений'}</dd>
-    <dt>Адреса</dt><dd>${o.customer?.address || o.customerAddress || '—'}</dd></dl>
-    ${actions ? `<div class="row">${actions}</div>` : ''}</article>`;
+    <div class="row"><span class="num grow">№${o.id || o.key}</span>${statusBadge(o)}</div>
+    <div class="mut">🏪 ${v.name || 'Заклад'} · ${itemsText(o)} · <b>${+o.total || 0} ₴</b></div>
+    <div class="call-row">
+      ${v.phone ? `<a class="call-btn alt" href="${tel(v.phone)}">📞 Заклад</a>` : ''}
+      ${o.courierPhone ? `<a class="call-btn alt" href="${tel(o.courierPhone)}">📞 Кур’єр</a>` : ''}
+      <button type="button" data-inspect="${o.key}">🔍 Повні деталі</button>
+    </div>
+    ${acts ? `<div class="row">${acts}</div>` : ''}
+  </article>`;
 }
 
 async function supportClick(e) {
-  const t = e.target.closest('[data-ticket]'), b = e.target.closest('[data-order]');
-  if (t) return select(t.dataset.ticket);
-  if (e.target.closest('#t-back')) return select(null);
+  const sf = e.target.closest('[data-sfilter]');
+  if (sf) { supFilter = sf.dataset.sfilter; drawTickets(); return; }
+  const t = e.target.closest('[data-ticket]');
+  if (t) return selectTicket(t.dataset.ticket);
+  if (e.target.closest('#t-back')) return selectTicket(null);
   if (e.target.closest('#t-close')) {
-    const key = selected;
+    const key = selectedTicket;
     if (!key || !confirm('Закрити звернення?')) return;
     return run(async () => {
-      await req('/support_tickets/' + key, 'PATCH', { status: 'closed', closedAt: NOW, adminReadAt: current()?.lastUserAt || 0 });
-      if (selected === key) select(null);
+      await req('/support_tickets/' + key, 'PATCH', { status: 'closed', closedAt: NOW, adminReadAt: currentTicket()?.lastUserAt || 0 });
+      selectTicket(null);
+      await refreshAll();
     });
   }
+  const b = e.target.closest('[data-torder]');
   if (b) {
-    const { order, to, from } = b.dataset;
-    if ((to === 'cancelled' && !confirm('Скасувати замовлення?')) || (to === 'delivered' && !confirm('Позначити як доставлене?'))) return;
+    const { torder, to, from } = b.dataset;
+    if ((to === 'cancelled' && !confirm('Скасувати замовлення?')) || (to === 'delivered' && !confirm('Позначити доставленим?'))) return;
     b.disabled = true;
-    await setStatus(order, to, [from]);
-    if ($('#t-order')) $('#t-order').dataset.sig = '';
+    await setStatus(torder, to, [from]);
     loadTicketOrder();
   }
 }
 
-async function reply(e) {
+async function replyTicket(e) {
   e.preventDefault();
-  const form = e.target, input = form.elements.text, send = form.querySelector('button');
-  const key = selected, text = input.value.trim();
-  if (!key || !text || send.disabled) return;
+  const form = e.target, input = form.elements.text, sendBtn = form.querySelector('button');
+  const key = selectedTicket, text = input.value.trim();
+  if (!key || !text || sendBtn.disabled) return;
   const old = failedReplies[key];
   const mid = old?.text === text ? old.mid : 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-  send.disabled = true;
-  input.value = '';
-  drafts[key] = '';
+  sendBtn.disabled = true;
+  input.value = ''; drafts[key] = '';
   try {
     await req('/support_tickets/' + key, 'PATCH', {
-      ['messages/' + mid]: { sender: 'admin', name: ADMIN, text, timestamp: NOW },
+      ['messages/' + mid]: { sender: 'admin', name: ADMIN_NAME, text, timestamp: NOW },
       status: 'open',
       lastMessage: text.slice(0, 200),
       lastSender: 'admin',
       updatedAt: NOW,
-      adminReadAt: current()?.lastUserAt || 0
+      adminReadAt: currentTicket()?.lastUserAt || 0
     });
     delete failedReplies[key];
-  } catch (err) {
+    await refreshAll();
+  } catch {
     failedReplies[key] = { text, mid };
     drafts[key] = text;
-    if (selected === key) input.value = text;
-    toast('Відповідь не надіслано. Перевірте інтернет і повторіть.');
+    if (selectedTicket === key) input.value = text;
+    toast('Відповідь не надіслано. Перевірте інтернет.');
   }
-  send.disabled = false;
+  sendBtn.disabled = false;
 }
 
-/* PIN-замок */
+/* ---------- Живе завантаження бази Firebase ---------- */
+let refreshing = false;
+async function refreshAll() {
+  if (refreshing) return;
+  refreshing = true;
+  try {
+    const [oRaw, vRaw, cRaw, uRaw, tRaw] = await Promise.all([
+      req('/orders').catch(() => null),
+      req('/venues').catch(() => null),
+      req('/couriers').catch(() => null),
+      req('/users').catch(() => null),
+      req('/support_tickets').catch(() => null)
+    ]);
+    if (vRaw) venues = clean(vRaw);
+    if (cRaw) couriers = clean(cRaw);
+    if (uRaw) users = clean(uRaw);
+    if (oRaw !== null) {
+      orders = Object.entries(oRaw || {})
+        .filter(([k, o]) => /^[\w-]+$/.test(k) && o)
+        .map(([k, o]) => ({ ...clean(o), key: k }))
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      const ids = orders.filter((o) => WAIT.includes(o.status)).map((o) => o.key);
+      if (seenPending && ids.some((k) => !seenPending.has(k))) chime();
+      seenPending = new Set(ids);
+    }
+    if (tRaw !== null) {
+      tickets = Object.entries(tRaw || {})
+        .filter(([k, t]) => /^(order|general|courier)_[\w-]+$/.test(k) && t)
+        .map(([k, t]) => ({ ...t, key: k }))
+        .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      if (heardTickets && tickets.some((t) => (t.lastUserAt || 0) > (heardTickets[t.key] || 0))) chime();
+      heardTickets = Object.fromEntries(tickets.map((t) => [t.key, t.lastUserAt || 0]));
+    }
+    renderMain();
+    drawTickets();
+    drawThread();
+    markTicketRead();
+  } finally {
+    refreshing = false;
+  }
+}
+
+function switchTab(next) {
+  tab = next;
+  $('#view-main').hidden = next === 'support';
+  $('#support').hidden = next !== 'support';
+  document.querySelectorAll('#tabs [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === next));
+  if (next === 'support') { drawTickets(); drawThread(); markTicketRead(); loadTicketOrder(); }
+  else renderMain();
+}
+
+/* ---------- Глобальні події ---------- */
+document.addEventListener('click', async (e) => {
+  const tabBtn = e.target.closest('#tabs [data-tab]');
+  if (tabBtn) return switchTab(tabBtn.dataset.tab);
+
+  const setBtn = e.target.closest('[data-set]');
+  if (setBtn) {
+    const status = setBtn.dataset.set;
+    if (status === 'cancelled' && !confirm('Скасувати це замовлення?')) return;
+    setBtn.disabled = true;
+    await setStatus(setBtn.dataset.key, status, setBtn.dataset.any ? null : WAIT);
+    if ($('#order-modal')?.open) openOrderModal(setBtn.dataset.key);
+    return;
+  }
+
+  const ins = e.target.closest('[data-inspect]');
+  if (ins) return openOrderModal(ins.dataset.inspect);
+
+  if (e.target.closest('[data-close-modal]')) return $('#order-modal')?.close();
+
+  const of = e.target.closest('[data-ofilter]');
+  if (of) { orderFilter = of.dataset.ofilter; renderMain(); return; }
+
+  const clr = e.target.closest('[data-clear]');
+  if (clr) { orderQuery = ''; renderMain(); return; }
+
+  const fp = e.target.closest('[data-find-phone]');
+  if (fp) { orderQuery = fp.dataset.findPhone; orderFilter = 'all'; switchTab('orders'); return; }
+
+  const tv = e.target.closest('[data-toggle-venue]');
+  if (tv) {
+    tv.disabled = true;
+    await run(async () => {
+      await req('/venues/' + tv.dataset.toggleVenue, 'PATCH', { work: tv.dataset.work });
+      toast('Статус закладу оновлено ✓');
+    });
+    await refreshAll();
+  }
+});
+
+document.addEventListener('change', async (e) => {
+  const mk = e.target.dataset.manualKey;
+  if (mk) {
+    await setStatus(mk, e.target.value);
+    if ($('#order-modal')?.open) openOrderModal(mk);
+  }
+});
+
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'q-orders') { orderQuery = e.target.value; renderMain(); }
+  if (e.target.id === 'q-venues') { venueQuery = e.target.value; renderMain(); }
+  if (e.target.id === 'q-couriers') { courierQuery = e.target.value; renderMain(); }
+  if (e.target.id === 'q-users') { userQuery = e.target.value; renderMain(); }
+});
+
+/* ---------- PIN-замок ---------- */
 const PIN = '2026';
 function lock() {
-  if (!$('main')) return;
-  $('main').innerHTML = `<form class="card stack" id="pin" style="margin:auto"><h2>Введіть PIN</h2>
+  $('#view-main').innerHTML = `<div style="display:grid;place-items:center;min-height:70dvh"><form class="card stack" id="pin">
+    <h2>Вхід у панель модератора</h2>
+    <p class="mut">Введіть 4-значний PIN для доступу до замовлень і підтримки</p>
     <input name="pin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" aria-label="PIN" required autofocus>
-    <button class="pri big">Увійти</button></form>`;
+    <button class="pri big">Увійти</button></form></div>`;
   $('#pin').onsubmit = (e) => {
     e.preventDefault();
     if (e.target.elements.pin.value !== PIN) { e.target.reset(); return toast('Невірний PIN'); }
     localStorage.setItem('cga_unlocked', '1');
-    $('main').innerHTML = '';
     unlock();
   };
 }
 
 function unlock() {
-  const b = document.createElement('button');
-  b.textContent = 'Заблокувати';
-  b.onclick = () => { localStorage.removeItem('cga_unlocked'); location.reload(); };
-  $('header')?.append(b);
-  render();
-  start();
-  startSupport();
+  $('#tabs').hidden = false;
+  $('#hdr-actions').innerHTML = '<button type="button" class="ghost" id="btn-sync">↻ Оновити</button><button type="button" class="ghost" id="btn-lock">🔒 Вийти</button>';
+  $('#btn-sync').onclick = () => { refreshAll(); toast('Оновлено'); };
+  $('#btn-lock').onclick = () => { localStorage.removeItem('cga_unlocked'); location.reload(); };
+  initSupportDom();
+  switchTab('payments');
+  refreshAll();
+  setInterval(() => { if (!document.hidden) refreshAll(); }, 3500);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAll(); });
 }
 
 function initAdmin() {
   if (localStorage.getItem('cga_unlocked') === '1') unlock();
   else lock();
 }
-
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initAdmin);
 else initAdmin();

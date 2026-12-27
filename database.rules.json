@@ -42,7 +42,7 @@
     "support_tickets": {
       ".read": true,
       "$ticketId": {
-        ".write": "newData.exists() && $ticketId.matches(/^(order|general)_[A-Za-z0-9_-]+$/)",
+        ".write": "newData.exists() && $ticketId.matches(/^(order|general|courier)_[A-Za-z0-9_-]+$/)",
         ".validate": "newData.hasChildren(['ticketId', 'status', 'userPhone']) && newData.child('status').val().matches(/^(open|closed)$/)",
         "messages": {
           "$msgId": {

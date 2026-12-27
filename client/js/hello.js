@@ -117,11 +117,10 @@
         : '<div class="err" role="alert" style="margin-top:8px"></div>' +
           '<p style="text-align:center;font-size:12px;color:#6b7280;margin-top:8px">Захист від фейкових акаунтів: <b>1 підтверджений номер +380 = 1 акаунт</b>. Telegram перевіряє вашу справжню SIM-карту безкоштовно.</p>';
 
-      return '<h2>Вхід та реєстрація</h2><p>Підтвердіть ваш справжній номер +380 · профіль і бонуси зберігаються</p>' +
+      return '<h2>Вхід та реєстрація</h2><p>Підтвердіть ваш справжній номер +380 · пошта не потрібна</p>' +
         (strict ? '<label for="hi-name">Ваше ім’я (необов’язково — візьмемо з Telegram)</label><input id="hi-name" autocomplete="given-name" maxlength="40" placeholder="Наприклад, Андрій" value="' + esc(st.name) + '" style="margin-bottom:4px">' : '') +
         '<div class="hello-social">' +
           '<button type="button" class="hello-btn-tg" data-hi="telegram"' + (st.busy ? ' disabled' : '') + '>' + ICO_TG + (st.busy && st.busyMode === 'telegram' ? 'Відкриваємо Telegram…' : (bot ? 'Увійти через @' + esc(bot) + ' (+380)' : 'Підтвердити +380 у Telegram (0 ₴)')) + '</button>' +
-          '<button type="button" class="hello-btn-google" data-hi="google"' + (st.busy ? ' disabled' : '') + '>' + ICO_GOOGLE + (st.busy && st.busyMode === 'google' ? 'Підключаємо Google…' : 'Продовжити з Google') + '</button>' +
         '</div>' +
         smsFormHtml;
     }

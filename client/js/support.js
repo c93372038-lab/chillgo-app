@@ -681,7 +681,7 @@
     document.querySelectorAll('.sp, .sup-open, dialog.sup').forEach((old) => old.remove());
 
     document.head.insertAdjacentHTML('beforeend', `<style>
-.sup-open{position:fixed;right:16px;bottom:84px;z-index:9990;border:0;border-radius:30px;padding:11px 16px;background:#00A86B;color:#fff;font:700 14px system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,168,107,.35);cursor:pointer;display:flex;align-items:center;gap:6px;transition:transform .15s}
+.sup-open{display:none!important}
 .sup-open:active{transform:scale(.95)}
 .sup-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff3b30}
 .sup{width:min(460px,95vw);height:84dvh;border:0;border-radius:24px;padding:14px;color:#10231c;background:#fff;font:15px system-ui,sans-serif;z-index:9999;box-shadow:0 24px 60px rgba(0,0,0,.32)}

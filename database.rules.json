@@ -1,0 +1,48 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "venues": {
+      ".read": true,
+      "$venueId": {
+        ".write": "newData.exists() && newData.child('id').isString() && newData.child('name').isString() && newData.child('name').val().length <= 120",
+        ".validate": "newData.hasChildren(['id', 'name', 'address'])"
+      }
+    },
+    "orders": {
+      ".read": true,
+      "$orderKey": {
+        ".write": "newData.exists()",
+        ".validate": "newData.hasChildren(['venueId', 'status', 'total', 'customer']) && newData.child('total').isNumber() && newData.child('total').val() >= 0 && newData.child('total').val() <= 50000 && newData.child('status').isString() && newData.child('status').val().matches(/^(awaiting_payment|new|paid_new|cooking|ready_for_pickup|delivered|cancelled|rejected)$/)",
+        "chat": {
+          "$msgId": {
+            ".validate": "newData.hasChildren(['from', 'text', 'at']) && newData.child('from').val().matches(/^(customer|courier)$/) && newData.child('text').isString() && newData.child('text').val().length <= 500 && newData.child('at').isNumber()"
+          }
+        },
+        "courierLocation": {
+          ".write": true,
+          ".validate": "!newData.exists() || (newData.child('lat').isNumber() && newData.child('lng').isNumber() && newData.child('lat').val() >= 50.4 && newData.child('lat').val() <= 50.8 && newData.child('lng').val() >= 26.0 && newData.child('lng').val() <= 26.5)"
+        }
+      }
+    },
+    "couriers": {
+      ".read": true,
+      "$courierId": {
+        ".write": "newData.exists() && $courierId.matches(/^c[0-9]{9,15}$/)",
+        ".validate": "newData.hasChildren(['id', 'name', 'phone']) && newData.child('name').isString() && newData.child('name').val().length <= 80"
+      }
+    },
+    "support_tickets": {
+      ".read": true,
+      "$ticketId": {
+        ".write": "newData.exists() && $ticketId.matches(/^(order|general)_[A-Za-z0-9_-]+$/)",
+        ".validate": "newData.hasChildren(['ticketId', 'status', 'userPhone']) && newData.child('status').val().matches(/^(open|closed)$/)",
+        "messages": {
+          "$msgId": {
+            ".validate": "newData.hasChildren(['sender', 'text', 'timestamp']) && newData.child('sender').val().matches(/^(user|admin)$/) && newData.child('text').isString() && newData.child('text').val().length <= 1000"
+          }
+        }
+      }
+    }
+  }
+}

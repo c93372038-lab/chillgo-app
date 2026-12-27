@@ -1,0 +1,9 @@
+(function(){var E=window.Eco,box,id,me;
+function draw(){if(!box)return;var o=E.Store.get().orders.find(function(x){return x.id===id});if(!o)return;
+box.querySelector('.cm').innerHTML=(o.chat||[]).map(function(m){return '<div style="text-align:'+(m.from===me?'right':'left')+';margin:6px 0"><span style="display:inline-block;padding:8px 12px;border-radius:14px;background:'+(m.from===me?'#00A86B;color:#fff':'#FF6B35;color:#fff')+'">'+E.esc(m.text)+'</span></div>'}).join('')||'<p>Напишіть перше повідомлення</p>';}
+window.openChat=function(orderId,who){id=orderId;me=who;if(box)box.remove();box=document.createElement('div');
+box.style.cssText='position:fixed;left:0;right:0;bottom:0;height:60%;z-index:20000;background:#fff;color:#1E242B;box-shadow:0 -8px 30px rgba(0,0,0,.2);border-radius:20px 20px 0 0;display:flex;flex-direction:column;padding:12px;font-family:sans-serif';
+box.innerHTML='<button type="button" class="cx" style="align-self:flex-end;padding:8px">Закрити</button><div class="cm" style="flex:1;overflow:auto"></div><div style="display:flex;gap:8px"><input class="ci" placeholder="Повідомлення" style="flex:1;min-width:0;padding:12px;border-radius:12px;border:0;font-size:16px"><button type="button" class="cs" style="padding:12px">Надіслати</button></div>';
+document.body.appendChild(box);box.querySelector('.cx').onclick=function(){box.remove();box=null};
+box.querySelector('.cs').onclick=function(){var i=box.querySelector('.ci'),t=i.value.trim();if(!t)return;i.value='';E.Store.update(function(s){var o=s.orders.find(function(x){return x.id===id});(o.chat=o.chat||[]).push({from:me,text:t,at:Date.now()})})};draw();};
+E.Store.subscribe(draw);})();

@@ -1,0 +1,21 @@
+#perm{position:absolute;inset:0;z-index:200;background:#0008;display:flex;align-items:flex-end}
+#perm>div{width:100%;background:#fff;color:#161616;border-radius:24px 24px 0 0;padding:24px 20px calc(20px + env(safe-area-inset-bottom));text-align:center}
+#perm span{font-size:40px}#perm button{display:block;width:100%;border:0;border-radius:14px;padding:14px;font:600 16px inherit;background:none;color:#555}
+#perm .yes{background:#1A73E8;color:#fff}
+.push-banner{position:absolute;z-index:210;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));background:#161616;color:#fff;padding:14px 16px;border-radius:16px;font-weight:600;box-shadow:0 8px 24px #0005}
+.me-dot{position:absolute;left:0;top:0;z-index:5;width:0;height:0;pointer-events:none}
+.me-dot::before,.me-dot::after{content:"";position:absolute;border-radius:50%;translate:-50% -50%}
+.me-dot::before{width:var(--r,48px);height:var(--r,48px);background:rgba(26,115,232,.2);animation:me 2s ease-in-out infinite alternate}
+.me-dot::after{box-sizing:content-box;width:16px;height:16px;background:#1A73E8;border:3px solid #FFF;box-shadow:0 1px 5px #0006}
+@keyframes me{from{opacity:.55}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.me-dot::before{animation:none}}
+.rt-tags{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:8px 0}
+.rt-tags button{border:1px solid #8886;border-radius:20px;padding:8px 12px;background:none;color:inherit}
+.rt-tags button[aria-pressed=true]{background:#1A73E8;color:#fff}
+.p2-test{display:block;width:100%;margin:12px 0 4px;padding:13px;border:1px solid #1A73E8;border-radius:14px;background:none;color:#1A73E8;font:600 15px inherit}
+.p2-msg{text-align:center;font-size:13px;margin:0 0 8px}
+#picker [data-act="recenter"]{display:none}
+#perm h3{margin:0 0 14px}#perm p{text-align:left;background:#f2f4f7;border-radius:14px;padding:12px;margin:8px 0}
+#perm p b{display:block}#perm .no{font-weight:400;font-size:14px;text-decoration:underline}
+.p2-perm{display:block;width:100%;text-align:left;margin-top:12px;padding:13px;border:1px solid #8884;border-radius:14px;background:none;color:inherit;font:inherit}
+.p2-perm small{display:block}.p2-perm .on{color:#178a4c}.p2-perm .off{color:#c0621b}

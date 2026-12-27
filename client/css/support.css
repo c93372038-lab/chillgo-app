@@ -1,0 +1,15 @@
+.sp{position:absolute;inset:0;z-index:998;background:#0007;display:flex;align-items:flex-end}
+.sp-sheet{width:100%;height:86%;display:flex;flex-direction:column;background:#fff;color:#111;border-radius:24px 24px 0 0;overflow:hidden}
+.sp button{font:inherit;cursor:pointer;border:1px solid #d5ece3;background:#fff;color:#00754a;border-radius:16px;padding:8px 12px;font-size:13px}
+.sp header{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;background:#00A86B;color:#fff}.sp header small{display:block;opacity:.85}.sp header button{border:0;background:#ffffff33;color:#fff;font-size:20px}
+.sp-chips{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px;border-bottom:1px solid #eee}
+.sp-log{flex:1;overflow:auto;padding:12px;background:#F5F6F8;display:flex;flex-direction:column;gap:8px}
+.sp-m{max-width:84%;padding:10px 13px;border-radius:16px;font-size:14px;line-height:1.35;background:#fff;align-self:flex-start;overflow-wrap:anywhere}.sp-m.user{align-self:flex-end;background:#00A86B;color:#fff}
+.sp-acts{display:flex;flex-wrap:wrap;gap:6px}
+.sp form{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px))}.sp input{flex:1;min-width:0;padding:12px 14px;border:1px solid #e3e5e8;border-radius:16px;font:16px system-ui}.sp form button{background:#00A86B;color:#fff;border:0;padding:0 18px}
+.sp-fab{position:absolute;z-index:20;right:14px;top:calc(14px + env(safe-area-inset-top,0px));width:44px;height:44px;border:0;border-radius:50%;background:#00A86B;color:#fff;font-size:20px;box-shadow:0 4px 14px #0003;cursor:pointer}
+
+.sp header{gap:8px}.sp header>div{flex:1;min-width:0}.sp-op{color:#00754a;background:#fff;border-radius:12px;padding:8px 10px;font-size:12px;font-weight:700;text-decoration:none;line-height:1.2;text-align:center}
+.sp .sp-chips{flex-wrap:wrap;border:0;border-top:1px solid #eee;flex:none}.sp-chips button{white-space:nowrap;flex:none;min-height:36px}
+.sp-typing{color:#69736f;font-size:13px}.sp-typing i{display:inline-block;width:5px;height:5px;margin-left:3px;border-radius:50%;background:#00A86B;animation:sp-dot .9s ease-in-out infinite}.sp-typing i:nth-of-type(2){animation-delay:.15s}.sp-typing i:nth-of-type(3){animation-delay:.3s}
+@keyframes sp-dot{40%{transform:translateY(-4px)}}.sp form button:disabled{opacity:.5}

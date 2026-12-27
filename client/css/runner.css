@@ -1,0 +1,30 @@
+/* Картка запуску */
+.run-card,.p2 .run-card{display:flex;align-items:center;gap:14px;width:100%;box-sizing:border-box;margin-top:12px;padding:18px;border:0;border-radius:18px;text-align:left;cursor:pointer;color:#fff;font:inherit;background:radial-gradient(90% 120% at 100% 0%,rgba(110,231,183,.28),transparent 60%),linear-gradient(135deg,#0B191E,#1a4046);box-shadow:0 8px 24px rgba(11,25,30,.18)}
+.run-card span{flex:1;min-width:0}.run-card b{display:block;font-size:14.5px}.run-card small{display:block;margin-top:4px;font-size:12.5px;color:#bfe3da}
+.run-card i{flex:none;width:44px;height:44px}.run-card i svg{display:block;width:100%;height:100%}
+.run-card em{flex:none;font-style:normal;font-size:20px;color:#6ee7b7}
+.track-sheet .run-card{margin-bottom:12px}
+
+/* Вікно гри */
+.run{position:absolute;inset:0;z-index:997;background:#081419;color:#fff;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+.run canvas{display:block;width:100%;height:100%;outline:0;touch-action:none}
+.run button{font:inherit;cursor:pointer;border:0;-webkit-tap-highlight-color:transparent}
+.run button:focus-visible{outline:2px solid #6ee7b7;outline-offset:2px}
+.run-hud{position:absolute;z-index:2;left:14px;right:14px;top:calc(14px + env(safe-area-inset-top,0px));display:flex;align-items:center;gap:8px;pointer-events:none}
+.run-hud button{pointer-events:auto;width:42px;height:42px;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;font-size:18px}
+.run-hud [data-r=pause]{font-size:12px;visibility:hidden}.run.playing [data-r=pause]{visibility:visible}
+.run-score{flex:1;text-align:center}.run-score b{display:block;font-size:30px;line-height:1;font-variant-numeric:tabular-nums}.run-score small{font-size:11px;opacity:.75}
+.run-hud [data-r=close]{font-size:26px}
+.run-panel{position:absolute;inset:0;display:flex;padding:72px 20px 20px;overflow-y:auto;background:rgba(5,14,18,.45)}
+.run-panel[hidden]{display:none}
+.run-panel>div{margin:auto;width:100%;max-width:340px;box-sizing:border-box;padding:22px 20px;border-radius:24px;background:#fff;color:#1E242B;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+.run-panel h2{margin:0 0 8px;font-size:22px;color:#1E242B}
+.run-panel p{margin:8px 0;font-size:13.5px;line-height:1.5;color:#55606a}
+.run-rule b{color:#047857}
+.run-panel button{display:block;width:100%;margin-top:10px;padding:15px;border-radius:18px;background:#047857;color:#fff;font-weight:700}
+.run-panel button.soft{background:#EAF6F1;color:#047857}
+.run-panel button:disabled{opacity:.5}
+.run-food{display:flex;justify-content:center;gap:22px;margin:12px 0;padding:0;list-style:none}
+.run-food svg{display:block;width:40px;height:40px;margin:0 auto}
+.run-food span{font-size:13px;font-weight:700}
+.run-big{font-size:46px;font-weight:800;line-height:1.1;color:#047857}.run-big small{display:block;font-size:12px;font-weight:600;color:#6B7280}

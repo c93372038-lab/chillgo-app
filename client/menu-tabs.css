@@ -1,0 +1,5 @@
+.mt-bar{position:sticky;z-index:5;display:flex;gap:8px;overflow-x:auto;padding:10px 0;background:Canvas;scrollbar-width:none}
+.mt-bar button{flex:none;font:600 15px system-ui,sans-serif;padding:8px 16px;border:0;border-radius:30px;background:#8882;color:CanvasText;cursor:pointer}
+.mt-bar button.on{background:#00a86b;color:#fff}
+.mt-sec{padding-top:8px}
+.mt-sec:last-child{min-height:50vh}

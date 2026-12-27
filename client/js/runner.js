@@ -3,32 +3,63 @@
 (function () {
   'use strict';
 
-  /* ---------- Бонуси (localStorage, окремо для кожного номера) ---------- */
-  var BASE = 250, PER_UAH = 10, CAP = 30, memory = {};
-  function today() { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+  /* ---------- Бонуси (старт 0 ₴, ліміт 5 ₴/день, скидання о 00:00 за Києвом + синхр. з Firebase /users) ---------- */
+  var BASE = 0, PER_UAH = 10, CAP = 5, memory = {};
+  function today() {
+    try {
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    } catch (e) {
+      return new Date(Date.now() + 2 * 3600000).toISOString().slice(0, 10);
+    }
+  }
   function num(v) { v = Math.floor(Number(v)); return v > 0 ? v : 0; }
   function load(user) {
-    var key = 'chillgo_bonus_v1:' + (user || 'guest'), s = memory[key];
+    var key = 'chillgo_bonus_v2:' + (user || 'guest'), s = memory[key];
     try { s = JSON.parse(localStorage.getItem(key)) || s; } catch (e) { /* сховище недоступне */ }
     s = s || {};
-    var same = s.day === today();
-    return { key: key, earned: num(s.earned), best: num(s.best), day: today(), points: same ? num(s.points) : 0, today: same ? Math.min(CAP, num(s.today)) : 0 };
+    var dayNow = today(), same = s.day === dayNow;
+    return { key: key, earned: num(s.earned), best: num(s.best), day: dayNow, points: same ? num(s.points) : 0, today: same ? Math.min(CAP, num(s.today)) : 0 };
+  }
+  function persist(user, s, pushCloud) {
+    memory[s.key] = s;
+    try { localStorage.setItem(s.key, JSON.stringify(s)); } catch (e) {}
+    if (pushCloud && user && window.Cloud && window.Cloud.userSave) {
+      window.Cloud.userSave(user, {
+        bonusBalance: s.earned,
+        bonusDay: s.day,
+        bonusToday: s.today,
+        bonusPoints: s.points,
+        bonusBest: s.best
+      }).catch(function () {});
+    }
   }
   var Bonus = window.Bonus = {
-    CAP: CAP, PER_UAH: PER_UAH,
-    get: function (user) { var s = load(user); return { balance: BASE + s.earned, today: s.today, best: s.best, points: s.points }; },
+    CAP: CAP, PER_UAH: PER_UAH, today: today,
+    get: function (user) { var s = load(user); return { balance: BASE + s.earned, today: s.today, best: s.best, points: s.points, day: s.day }; },
+    syncFromCloud: function (user, u) {
+      if (!user || !u) return;
+      var s = load(user), dayNow = today(), sameCloud = u.bonusDay === dayNow;
+      var next = {
+        key: s.key,
+        earned: Math.max(num(u.bonusBalance), s.earned),
+        best: Math.max(num(u.bonusBest), s.best),
+        day: dayNow,
+        points: sameCloud ? Math.max(num(u.bonusPoints), s.points) : s.points,
+        today: sameCloud ? Math.min(CAP, Math.max(num(u.bonusToday), s.today)) : s.today
+      };
+      persist(user, next, false);
+    },
     add: function (user, n) {
-  var s = load(user); s.earned += n; memory[s.key] = s;
-  try { localStorage.setItem(s.key, JSON.stringify(s)); } catch (e) {}
-},
-// Очки сумуються за день, тож залишок менше 10 не губиться між забігами
+      var s = load(user); s.earned += num(n);
+      persist(user, s, true);
+    },
+    // Очки сумуються за день (за київським часом), до 5 ₴/день; скидання о 00:00 за Києвом
     addRun: function (user, points) {
       var s = load(user), isBest = points > s.best;
       s.points += num(points);
       var add = Math.max(0, Math.min(CAP, Math.floor(s.points / PER_UAH)) - s.today);
       s.today += add; s.earned += add; s.best = Math.max(s.best, num(points));
-      memory[s.key] = s;
-      try { localStorage.setItem(s.key, JSON.stringify(s)); } catch (e) { /* лишається до перезавантаження */ }
+      persist(user, s, true);
       return { added: add, balance: BASE + s.earned, today: s.today, isBest: isBest, best: s.best };
     }
   };
@@ -352,7 +383,7 @@
     function intro() {
       var b = Bonus.get(user);
       show('<h2>ChillGo Runner</h2><p>Тапни або натисни Пробіл, щоб стрибнути. Ще раз у повітрі: подвійний стрибок.</p>' + legend() +
-        '<p class="run-rule"><b>' + PER_UAH + ' очок = +1 ₴</b> бонусу, до ' + CAP + ' ₴ на день.<br>Сьогодні: ' + b.today + ' з ' + CAP + ' ₴ · Рекорд: ' + b.best + '</p>' + btn('start', 'Побігли!'));
+        '<p class="run-rule"><b>' + PER_UAH + ' очок = +1 ₴</b> бонусу, до ' + CAP + ' ₴ на день (оновлення о 00:00 за Києвом).<br>Сьогодні: ' + b.today + ' з ' + CAP + ' ₴ · Рекорд: ' + b.best + '</p>' + btn('start', 'Побігли!'));
     }
     function start() { reset(); acc = 0; phase = 'play'; show(''); el.classList.add('playing'); cv.focus({ preventScroll: true }); }
     function pause() {

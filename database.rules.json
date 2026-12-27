@@ -2,6 +2,13 @@
   "rules": {
     ".read": false,
     ".write": false,
+    "users": {
+      "$phone": {
+        ".read": "$phone.matches(/^380[0-9]{9}$/)",
+        ".write": "newData.exists() && $phone.matches(/^380[0-9]{9}$/)",
+        ".validate": "newData.hasChildren(['phone', 'name']) && newData.child('phone').val() === $phone && newData.child('name').isString() && newData.child('name').val().length <= 60 && (!newData.child('bonusBalance').exists() || (newData.child('bonusBalance').isNumber() && newData.child('bonusBalance').val() >= 0 && newData.child('bonusBalance').val() <= 10000)) && (!newData.child('bonusToday').exists() || (newData.child('bonusToday').isNumber() && newData.child('bonusToday').val() >= 0 && newData.child('bonusToday').val() <= 5))"
+      }
+    },
     "venues": {
       ".read": true,
       "$venueId": {

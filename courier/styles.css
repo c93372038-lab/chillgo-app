@@ -77,5 +77,12 @@ iframe{width:100%;height:240px;border:0;border-radius:14px}
 .badge.ready{background:var(--g);color:#fff}
 .call{border:1px solid var(--line);border-radius:12px;padding:12px;font-weight:600;text-decoration:none;color:var(--gd)}
 .pin{display:grid;place-items:center;border-radius:50%;background:#00875a;border:3px solid #fff;font-size:20px;color:#fff;box-shadow:0 2px 8px #0005}
-#toast{z-index:2000}
+#toast{z-index:2000;box-shadow:0 8px 24px rgba(0,0,0,.22);border-radius:14px}
 .pri:disabled{background:#c7d0cc;border-color:#c7d0cc;color:#3f4b46;opacity:1;cursor:not-allowed}
+button,.fab,.call{transition:transform .14s ease,box-shadow .14s ease}
+button:active:not(:disabled),.fab:active,.call:active{transform:scale(.96)}
+.ticket{border-radius:18px;box-shadow:0 6px 20px rgba(16,35,28,.06);border-width:1.5px}
+.card{box-shadow:0 12px 34px rgba(16,35,28,.1)}
+#sheet{border-radius:26px 26px 0 0;box-shadow:0 -10px 32px rgba(16,35,28,.16)}
+#sheet::before{content:"";display:block;width:40px;height:4px;border-radius:99px;background:#d8e0dc;margin:10px auto 0}
+.call{display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:10px 12px;border-radius:12px;font-size:14px;white-space:nowrap}

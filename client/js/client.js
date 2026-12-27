@@ -156,10 +156,31 @@
      ЕКРАН 0: АВТОРИЗАЦІЯ
      ========================================================================== */
   function screenAuth() {
-    window.Hello.onDone = (name, phone) => { ui.session = { name: name, phone: phone, email: '' }; lsSet(SESSION_KEY, ui.session); actions.goHome(); window.Native.ask(); };
+    window.Hello.onDone = (name, phone, cloudRes) => {
+      const u = cloudRes && cloudRes.user;
+      ui.session = { name: (u && u.name) || name, phone: phone, email: (u && u.email) || '' };
+      lsSet(SESSION_KEY, ui.session);
+      if (u && window.Bonus && window.Bonus.syncFromCloud) window.Bonus.syncFromCloud(phone, u);
+      actions.goHome();
+      UI.toast(cloudRes && cloudRes.existing ? 'З поверненням, ' + ui.session.name + '! Акаунт відновлено ✓' : 'Акаунт створено ✓ Баланс бонусів: 0 ₴', 'ok');
+      window.Native.ask();
+    };
     return window.Hello.view();
   }
   function uaPhone(v) { const t = String(v || '').replace(/[\s()-]/g, ''); return /^(\+?380|0)\d{9}$/.test(t) ? '380' + t.slice(-9) : ''; }
+
+  /* Фонова синхронізація профілю й бонусів з Firebase /users/{phone} при старті */
+  if (ui.session && ui.session.phone && window.Cloud && window.Cloud.userGet) {
+    window.Cloud.userGet(ui.session.phone).then((u) => {
+      if (!u || !ui.session) return;
+      let changed = false;
+      if (u.name && u.name !== ui.session.name) { ui.session.name = u.name; changed = true; }
+      if (u.email && u.email !== ui.session.email) { ui.session.email = u.email; changed = true; }
+      if (changed) lsSet(SESSION_KEY, ui.session);
+      if (window.Bonus && window.Bonus.syncFromCloud) window.Bonus.syncFromCloud(ui.session.phone, u);
+      draw();
+    }).catch(() => {});
+  }
 
   /* ==========================================================================
      ЕКРАН 1: ГОЛОВНА (1-to-1 Screenshot 1)
@@ -198,7 +219,7 @@
           (ui.q ? '<button class="s-btn" data-act="clearQ" aria-label="Очистити">' + icon('x', 18) + '</button>' : '<button class="s-btn" data-act="tab" data-id="search" aria-label="Фільтри">' + cico('sliders', 20) + '</button>') +
         '</div>' +
       '</header>' +
-      (ui.q ? '' : freeFirst() ? '<div class="ff-banner" role="status"><svg class="lucide lucide-gift" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M12 7v14" /> <path d="M20 11v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8" /> <path d="M7.5 7a1 1 0 0 1 0-5A4.8 8 0 0 1 12 7a4.8 8 0 0 1 4.5-5 1 1 0 0 1 0 5" /> <rect x="3" y="7" width="18" height="4" rx="1" /> </svg><span><b>Твоя перша доставка — 0 ₴!</b>Замовляй з будь-якого закладу</span></div>' : '<div class="promo"><div><b>Кожна 6-та доставка безкоштовна</b><small>Після 5 отриманих замовлень</small><button data-act="toFeed">Обрати заклад</button></div><div data-cat="home"></div></div>') +
+      (ui.q ? '' : '<div class="promo"><div><b>Грай і заробляй до 5 ₴/день</b><small>Бонуси оновлюються о 00:00 за Києвом · діють промокоди</small><button data-act="toFeed">Обрати заклад</button></div><div data-cat="home"></div></div>') +
       '<div class="bf-h2"><span>Що шукаєш?</span></div>' +
       '<div class="cat-grid-scroll" data-keep="cats">' +
         HOME_CATS.map((c) =>
@@ -438,16 +459,14 @@
   }
 
   const SERVICE = 0.1, FREE_FROM = 500;
-  // New-customer gift: the flag is stored per phone; earlier real orders also count
   const flagKey = () => 'hasCompletedFirstOrder:' + ui.session.phone;
-  const hasCompletedFirstOrder = () => lsGet(flagKey(), false) === true || myOrders().some((o) => !/cancel|reject/.test(o.status));
-  const freeFirst = () => !!ui.session && !hasCompletedFirstOrder();
-  const feeHtml = (fee) => freeFirst() ? '<s class="ff-old">' + fmt(fee) + '</s> <b class="ff">0 ₴</b>' : fmt(fee);
+  const freeFirst = () => false;
+  const feeHtml = (fee) => fmt(fee);
   const isFirstOrder = () => !!ui.session && !S().orders.some((o) => o.customer && o.customer.phone === ui.session.phone && !/cancel|reject/.test(o.status));
   function money() {
-    const c = checkoutState(), disc = Math.round(cartLines().reduce((a, l) => a + (ui.deals[l.d.id] || (ui.promo && isFirstOrder()) ? l.d.price * l.qty * 0.2 : 0), 0));
+    const c = checkoutState(), disc = Math.round(cartLines().reduce((a, l) => a + (ui.deals[l.d.id] || ui.promo ? l.d.price * l.qty * 0.2 : 0), 0));
     const service = Math.round((c.sum - disc) * SERVICE);
-    const std = freeFirst() || c.sum - disc >= FREE_FROM ? 0 : c.fee, fee = ui.speed === 'fast' ? (freeFirst() ? 30 : c.fee + 30) : std;
+    const std = c.sum - disc >= FREE_FROM ? 0 : c.fee, fee = ui.speed === 'fast' ? c.fee + 30 : std;
     return Object.assign(c, { disc: disc, service: service, std: std, del: fee, total: c.sum - disc + service + fee + (ui.tip || 0) });
   }
   function screenCheckout() {
@@ -463,9 +482,9 @@
       '<section>' + lines.map((l) => '<div class="co-line"><img src="' + E.foodImg(l.d.photo) + '" alt=""><div class="grow"><b>' + esc(l.d.name) + '</b><small>' + esc(l.d.desc || '') + '</small><b>' + fmt(l.d.price) + '</b></div><div class="co-step"><button data-act="dec" data-id="' + l.d.id + '">−</button><b>' + l.qty + '</b><button data-act="inc" data-id="' + l.d.id + '">+</button></div></div>').join('') +
         '<button class="co-more" data-act="openVenue" data-id="' + c.v.id + '">+ Додати ще</button>' +
         (up.length ? '<h3>Часто замовляють</h3><div class="co-up">' + up.map((d) => '<div><div class="co-pic"><img src="' + E.foodImg(d.photo) + '" alt=""><em>−20%</em><button data-act="deal" data-id="' + d.id + '">+</button></div><b>' + fmt(d.price * 0.8) + '</b> <s>' + fmt(d.price) + '</s><small>' + esc(d.name) + '</small></div>').join('') + '</div>' : '') + '</section>' +
-      '<section><h3>Доставка чи самовивіз?</h3>' + radio('fast', 'Пріоритетна доставка', '10–25 хв', freeFirst() ? 30 : c.fee + 30, 'Прямо до тебе') + radio('std', 'Стандартна доставка', '15–30 хв', c.std) + '<div class="co-radio off"><span><b>Самовивіз</b><small>Поки недоступний</small></span><b>' + fmt(0) + '</b><i></i></div></section>' +
-      '<section>' + (isFirstOrder() ? '<div class="row between co-sum"><input id="promo" placeholder="Промокод" aria-label="Промокод" autocapitalize="characters"><button class="btn btn-soft btn-sm" data-act="applyPromo">' + (ui.promo ? 'Застосовано' : 'Застосувати') + '</button></div>' : '') + sum('<b>Разом</b>', '<b>' + fmt(c.sum) + '</b>') + (c.disc ? sum('Знижка −20%', '−' + fmt(c.disc)) : '') + sum('Сервісний збір (10%)', fmt(c.service)) + sum('Доставка', freeFirst() ? '<s class="ff-old">' + fmt(venueById(ui.cart.venueId).fee + (ui.speed === 'fast' ? 30 : 0)) + '</s> <b class="ff">' + fmt(c.del) + '</b><small class="ff-note">Подарунок новому клієнту</small>' : fmt(c.del)) +
-        (freeFirst() ? '' : '<div class="co-free">' + (c.sum - c.disc >= FREE_FROM ? 'Стандартна доставка безкоштовна' : 'Ще ' + fmt(FREE_FROM - c.sum + c.disc) + ' до безкоштовної доставки') + '</div>') + sum('<b>Всього</b>', '<b>' + fmt(c.total) + '</b>') + '</section>' +
+      '<section><h3>Доставка чи самовивіз?</h3>' + radio('fast', 'Пріоритетна доставка', '10–25 хв', c.fee + 30, 'Прямо до тебе') + radio('std', 'Стандартна доставка', '15–30 хв', c.std) + '<div class="co-radio off"><span><b>Самовивіз</b><small>Поки недоступний</small></span><b>' + fmt(0) + '</b><i></i></div></section>' +
+      '<section><div class="row between co-sum"><input id="promo" placeholder="Промокод (напр. ПЕРШИЙ)" aria-label="Промокод" autocapitalize="characters"><button class="btn btn-soft btn-sm" data-act="applyPromo">' + (ui.promo ? 'Застосовано ✓' : 'Застосувати') + '</button></div>' + sum('<b>Разом</b>', '<b>' + fmt(c.sum) + '</b>') + (c.disc ? sum('Знижка за промокодом', '−' + fmt(c.disc)) : '') + sum('Сервісний збір (10%)', fmt(c.service)) + sum('Доставка', fmt(c.del)) +
+        '<div class="co-free">' + (c.sum - c.disc >= FREE_FROM ? 'Стандартна доставка безкоштовна' : 'Ще ' + fmt(FREE_FROM - c.sum + c.disc) + ' до безкоштовної доставки') + '</div>' + sum('<b>Всього</b>', '<b>' + fmt(c.total) + '</b>') + '</section>' +
       '<section><button class="co-addr" data-act="pickMap">📍 ' + esc(ui.addr.street) + ' ›</button>' + (ui.addr.none ? '' : '<div class="co-map"><div data-mapslot="co"></div><button data-act="pickMap">Змінити точку</button></div>') + (!ui.addr.none && !c.inZone ? '<p class="co-err">Ця адреса поза межами зони доставки ChillGo</p>' : '') +
         '<div class="co-grid">' + inp('flat', 'Квартира або номер приміщення', 1) + inp('entrance', 'Під’їзд/Вхід') + inp('code', 'Код під’їзду/дверей') + inp('floor', 'Поверх', 1) + inp('landmark', 'Орієнтир', 1) + '</div><h3>Інструкції щодо доставки</h3><div class="co-chips">' + ['Зустрінемося біля дверей', 'Залиште біля моїх дверей', 'Зустрінемося на вулиці'].map((t) => chip('instr', t, ui.instr === t, t)).join('') + '</div><div class="co-grid">' + inp('note', '*Примітка', 1) + '</div><small>*Необхідно</small></section>' +
       '<section><h3>Оплата</h3><div class="co-chips">' + chip('pay', 'transfer', ui.payment === 'transfer', '🏦 Переказ з банку (QR)') + chip('pay', 'cash', ui.payment !== 'transfer', '💵 Готівка з підтвердженням') + '</div>' +
@@ -888,6 +907,9 @@
       ui.session[key] = value;
       if (key === 'email') ui.session.emailVerified = true;
       lsSet(SESSION_KEY, ui.session);
+      if (ui.session.phone && window.Cloud && window.Cloud.userSave) {
+        window.Cloud.userSave(ui.session.phone, { [key]: value }).catch(() => {});
+      }
       close(); draw(); UI.toast(done, 'ok');
     });
   }
@@ -909,11 +931,10 @@
         (k, id, close) => { close(); if (k === 'map') actions.pickMap(); else actions.pickAddr({ dataset: { id: id } }); });
     },
     profPromo() {
-      drawer('Промокоди', empty('ticket', 'Активних промокодів поки немає', 'Якщо у вас є код, введіть його тут.') +
+      drawer('Промокоди', empty('ticket', 'Введіть промокод на знижку', 'Наприклад, промокод ПЕРШИЙ дає −20% у кошику.') +
         '<form><input name="v" placeholder="Промокод" aria-label="Промокод" autocapitalize="characters" autocomplete="off">' + submit('Застосувати') + '</form>',
         null, (value, close) => {
           if (value.toUpperCase() !== 'ПЕРШИЙ') { UI.toast('Такого промокоду немає', 'err'); return; }
-          if (!isFirstOrder()) { UI.toast('Цей промокод діє лише на перше замовлення', 'err'); return; }
           ui.promo = true; close(); UI.toast('Знижку −20% застосовано', 'ok');
         });
     },
@@ -931,7 +952,7 @@
     },
     profBonus() {
       const b = window.Bonus.get(ui.session.phone);
-      drawer('ChillGo Бонуси', '<div class="p2-big">' + b.balance + ' ₴</div>' + note('З гри сьогодні: ' + b.today + ' з ' + window.Bonus.CAP + ' ₴.') + note('Це демо: бонуси ще не списуються при оплаті.') + note('Кожна 6-та доставка безкоштовна.') + cta('game', 'Грати в ChillGo Runner') + cta('ok', 'Зрозуміло', true), (k, id, close) => { close(); if (k === 'game') actions.game(); });
+      drawer('ChillGo Бонуси', '<div class="p2-big">' + b.balance + ' ₴</div>' + note('З гри сьогодні: ' + b.today + ' з ' + window.Bonus.CAP + ' ₴ (ліміт оновлюється щодня о 00:00 за київським часом).') + note('Стартовий баланс при реєстрації — 0 ₴. Заробляйте до 5 ₴/день у грі ChillGo Runner або вводьте промокоди на знижку.') + cta('game', 'Грати в ChillGo Runner') + cta('ok', 'Зрозуміло', true), (k, id, close) => { close(); if (k === 'game') actions.game(); });
     },
     game() { window.Runner.open(ui.session.phone, () => { if (ui.session) draw(); }); },
     profPhone() {
@@ -1198,7 +1219,7 @@
         const review = { courier: like, courierText: d.querySelector('#rtC').value.trim(), stars: stars, tags: [...d.querySelectorAll('[data-tag][aria-pressed="true"]')].map((b) => b.dataset.tag), venueText: d.querySelector('#rtV').value.trim(), at: Date.now() };
         done();
         Store.update((st) => { const x = st.orders.find((y) => y.id === id); if (x) { x.rated = true; x.review = review; const w = st.venues.find((y) => y.id === x.venueId); if (w && review.stars) { const n = w.reviews || 0; w.rating = Math.round(((w.rating || 0) * n + review.stars) / (n + 1) * 100) / 100; w.reviews = n + 1; } } });
-        window.Bonus.add(ui.session.phone, 10); draw(); UI.toast('Дякуємо за відгук! +10 ₴ бонусів');
+        draw(); UI.toast('Дякуємо за ваш відгук! ★', 'ok');
       }
     };
     document.querySelector('.phone').appendChild(d);

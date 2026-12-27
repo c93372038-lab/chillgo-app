@@ -45,20 +45,24 @@ const venues = async () => list(clean(await req('/venues'))).filter((v) => v && 
 function toast(text) { $('#toast').textContent = text; clearTimeout(toast.t); toast.t = setTimeout(() => ($('#toast').textContent = ''), 4000); }
 async function run(fn) { try { await fn(); return true; } catch (e) { toast('Не вдалося. Перевірте інтернет і повторіть. ' + e.message); return false; } }
 
-function compress(file) {
+function compress(file, maxSide = 720, quality = 0.78) {
   return new Promise((ok, no) => {
     const img = new Image(), url = URL.createObjectURL(file);
     img.onload = () => {
-      const k = Math.min(1, 600 / Math.max(img.width, img.height)), c = document.createElement('canvas');
-      c.width = img.width * k; c.height = img.height * k;
+      const k = Math.min(1, maxSide / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * k));
+      c.height = Math.max(1, Math.round(img.height * k));
       const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', 0.75));
+      URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', quality));
     };
     img.onerror = () => { URL.revokeObjectURL(url); no(new Error('Фото не читається')); };
     img.src = url;
   });
 }
-const thumb = (p) => String(p).startsWith('data:') ? `<img class="thumb" src="${p}" alt="">` : `<span class="thumb">${ICONS[p] || '🍽️'}</span>`;
+const coverUrl = (p) => String(p || '').startsWith('data:') ? p : '../client/assets/food/' + (ICONS[p] ? p : 'hero') + '.jpg';
+const thumb = (p) => String(p || '').startsWith('data:')
+  ? `<img class="thumb" src="${p}" alt="">`
+  : `<img class="thumb" src="../client/assets/food/${ICONS[p] ? p : 'hero'}.jpg" alt="" onerror="this.outerHTML='<span class=thumb>${ICONS[p] || '🍽️'}</span>'">`;
 const field = (label, name, value = '', attrs = '') => `<label>${label}<input name="${name}" value="${value}" ${attrs}></label>`;
 const options = (items, chosen) => items.map(([v, t]) => `<option value="${v}" ${v === chosen ? 'selected' : ''}>${t}</option>`).join('');
 
@@ -77,7 +81,7 @@ function renderAuth() {
     `<label>Категорія<select name="cat">${options(Object.entries(CATS))}</select></label>` +
     field('Адреса у Рівному', 'address', '', 'required') +
     field('Середній час приготування, хв', 'eta', '20–30', 'pattern="[0-9]{1,3}([–-][0-9]{1,3})?" title="Наприклад 20–30" required') +
-    field('Логотип або банер', 'file', '', 'type="file" accept="image/*"');
+    field('Обкладинка / банер закладу', 'file', '', 'type="file" accept="image/*"');
   $('#app').innerHTML = `<div class="auth"><form class="card stack" data-form="auth">
     <div><h1>ChillGo Partner</h1><p class="mut">Вхід для закладів</p></div>
     <div class="tabs"><button type="button" data-act="tab" data-id="login" class="${login ? 'on' : ''}">Вхід</button><button type="button" data-act="tab" data-id="reg" class="${login ? '' : 'on'}">Реєстрація нового закладу</button></div>
@@ -91,7 +95,7 @@ async function submitAuth(f) {
   if (tab === 'reg' && step === 2) {
     const file = f.elements.file.files[0];
     const v = { id: uid('v'), name: val('name'), cats: [val('cat')], address: val('address'), eta: val('eta').replace(/\s*хв\.?$/, ''), fee: PLATFORM_FEE,
-      photo: file ? await compress(file) : 'hero', phone: data.phone, ownerPhone: data.phone, ownerName: data.owner, ownerEmail: data.email,
+      photo: file ? await compress(file, 960, 0.8) : 'hero', phone: data.phone, ownerPhone: data.phone, ownerName: data.owner, ownerEmail: data.email,
       lat: 50.6199, lng: 26.2516, rating: 5, reviews: 0, desc: '', hours: '10:00–22:00', status: 'approved', work: 'open', reason: '', menu: [] };
     await req('/venues/' + v.id, 'PUT', v);
     return enter(v);
@@ -161,7 +165,7 @@ function render() {
     <button class="ghost" data-act="sound" aria-pressed="${sound}">${sound ? '🔔 Звук увімк.' : '🔕 Звук вимк.'}</button>
     <button class="live ${open ? '' : 'off'}" data-act="work" role="switch" aria-checked="${open}">${open ? 'Приймаємо замовлення' : 'Пауза / Закрито'}</button></header>
     <main></main>
-    <nav>${[['orders', 'Замовлення'], ['menu', 'Меню закладу'], ['profile', 'Заклад']].map(([k, t]) => `<button data-act="view" data-id="${k}" class="${view === k ? 'on' : ''}">${t}</button>`).join('')}</nav>`;
+    <nav>${[['orders', 'Замовлення'], ['menu', 'Меню закладу'], ['profile', 'Заклад і обкладинка']].map(([k, t]) => `<button data-act="view" data-id="${k}" class="${view === k ? 'on' : ''}">${t}</button>`).join('')}</nav>`;
   renderView();
 }
 const NAMES = { paid_new: 'Нове, оплачено', cooking: 'Готується', ready_for_pickup: 'Чекає кур’єра', delivered: 'Доставлено', cancelled: 'Скасовано' };
@@ -192,18 +196,40 @@ function renderView() {
   } else if (view === 'menu') {
     const menu = list(venue.menu), cats = sectionsOf(venue), free = PRESETS.filter((c) => !cats.includes(c));
     const tool = (act, c, text, label) => `<button data-act="${act}" data-id="${c}" aria-label="${label}">${text}</button>`;
-    main.innerHTML = `<div class="panel stack"><button class="pri big" data-act="dish">+ Додати страву</button>
+    main.innerHTML = `<div class="panel stack"><button class="pri big" data-act="dish">+ Додати страву з фото</button>
       <form class="row" data-form="cat"><input class="grow" style="width:auto" name="title" placeholder="Новий розділ меню" maxlength="40" required><button class="pri">Створити</button></form>
       <div class="row">${free.map((c) => tool('preset', c, '+ ' + c, 'Додати розділ ' + c)).join('')}</div>` +
       cats.map((c) => `<div class="row"><h3 class="grow">${c}</h3>${tool('up', c, '↑', 'Вище')}${tool('down', c, '↓', 'Нижче')}${tool('rename', c, 'Перейменувати', 'Перейменувати')}${tool('delcat', c, '✕', 'Видалити розділ')}</div>` +
         (menu.filter((d) => (d.cat || 'Основні') === c).map((d) => `<div class="dish">${thumb(d.photo)}
-        <div class="grow"><b>${d.name}</b><div class="mut">${d.price} ₴ ${d.weight || ''}</div></div>
+        <div class="grow">
+          <b>${d.name}</b>
+          <div class="mut">${d.weight || ''}${d.desc ? (d.weight ? ' · ' : '') + d.desc.slice(0, 56) : ''}</div>
+          <div class="price-inline">
+            <input type="number" min="1" max="99999" value="${d.price}" data-price-in="${d.id}" aria-label="Ціна страви ${d.name}">
+            <span>₴</span>
+            <button type="button" class="pri" data-act="saveprice" data-id="${d.id}">Зберегти ціну</button>
+          </div>
+        </div>
         <label class="row"><input type="checkbox" class="sw" data-stock="${d.id}" ${d.stock ? 'checked' : ''}>${d.stock ? 'В наявності' : 'Стоп-лист'}</label>
-        <button data-act="dish" data-id="${d.id}">Змінити</button><button class="danger" data-act="del" data-id="${d.id}">Видалити</button></div>`).join('') || '<p class="mut">У розділі ще немає страв. Покупці його не бачать.</p>')).join('') + '</div>';
+        <button data-act="dish" data-id="${d.id}">✏️ Фото / Опис</button><button class="danger" data-act="del" data-id="${d.id}">Видалити</button></div>`).join('') || '<p class="mut">У розділі ще немає страв. Покупці його не бачать.</p>')).join('') + '</div>';
   } else {
-    main.innerHTML = `<div class="panel stack"><form class="stack" data-form="profile">
-      ${field('Адреса', 'address', venue.address, 'required')}${field('Години роботи', 'hours', venue.hours || '10:00–22:00', 'required')}${field('Середній час приготування, хв', 'eta', venue.eta, 'pattern="[0-9]{1,3}([–-][0-9]{1,3})?" title="Наприклад 20–30" required')}
-      <button class="pri big">Зберегти зміни</button></form>
+    const curCat = (venue.cats && venue.cats[0]) || 'pizza';
+    main.innerHTML = `<div class="panel stack"><form class="stack card" style="width:100%" data-form="profile">
+      <h3>Обкладинка та дані закладу</h3>
+      <div class="cover-box">
+        <img id="cover-preview" src="${coverUrl(venue.photo)}" alt="Обкладинка закладу">
+        <label class="cover-btn">📷 Завантажити свою обкладинку<input type="file" name="cover" accept="image/*" hidden></label>
+      </div>
+      <label>Або обрати готову обкладинку<select name="coverPreset"><option value="">Залишити поточну обкладинку</option>${options(Object.entries(ICONS).map(([k, e]) => [k, `${e} ${k}`]))}</select></label>
+      ${field('Назва закладу', 'name', venue.name || '', 'required maxlength="80"')}
+      <label>Опис закладу<textarea name="desc" rows="2" maxlength="200" placeholder="Короткий опис кухні для клієнтів">${venue.desc || ''}</textarea></label>
+      <label>Основна категорія<select name="cat">${options(Object.entries(CATS), curCat)}</select></label>
+      ${field('Адреса у Рівному', 'address', venue.address || '', 'required')}
+      ${field('Телефон закладу', 'phone', venue.phone || '', 'type="tel" required')}
+      ${field('Години роботи', 'hours', venue.hours || '10:00–22:00', 'required')}
+      ${field('Середній час приготування, хв', 'eta', venue.eta || '20–30', 'pattern="[0-9]{1,3}([–-][0-9]{1,3})?" title="Наприклад 20–30" required')}
+      ${field('Вартість доставки, ₴', 'fee', venue.fee ?? PLATFORM_FEE, 'type="number" min="0" max="500" required')}
+      <button class="pri big">Зберегти зміни закладу</button></form>
       <label>Перемкнути заклад (для тестування)<select id="switch"><option>Оберіть заклад</option></select></label>
       <button class="danger" data-act="logout">Вийти</button></div>`;
     run(async () => { const all = await venues(); const s = $('#switch'); if (s) s.innerHTML = options(all.map((v) => [v.id, v.name]), venue.id); });
@@ -258,13 +284,16 @@ function dishForm(id) {
   const cats = sectionsOf(venue);
   if (!cats.length) cats.push('Основні');
   $('#modal').innerHTML = `<form class="stack" data-form="dish" data-id="${d.id || ''}"><h2>${d.id ? 'Змінити страву' : 'Нова страва'}</h2>
-    ${field('Назва страви', 'name', d.name, 'required')}
+    <div class="cover-box" style="height:150px">
+      <img id="dish-preview" src="${coverUrl(d.photo || 'hero')}" alt="Фото страви">
+      <label class="cover-btn">📷 Завантажити фото страви<input type="file" name="file" accept="image/*" hidden></label>
+    </div>
+    ${field('Назва страви', 'name', d.name || '', 'required')}
     <label>Категорія<select name="cat">${options(cats.map((c) => [c, c]), d.cat)}</select></label>
     ${field('Або нова категорія', 'newcat', '', 'maxlength="40"')}
-    ${field('Ціна, ₴', 'price', d.price, 'type="number" min="1" required')}${field('Вага або об’єм', 'weight', d.weight, 'placeholder="350 г або 300 мл"')}
+    ${field('Ціна, ₴', 'price', d.price || '', 'type="number" min="1" required')}${field('Вага або об’єм', 'weight', d.weight || '', 'placeholder="350 г або 300 мл"')}
     <label>Опис інгредієнтів<textarea name="desc" rows="3">${d.desc || ''}</textarea></label>
-    <label>Готова іконка<select name="icon">${d.id ? '<option value="">Залишити поточне фото</option>' : ''}${options(Object.entries(ICONS).map(([k, e]) => [k, `${e} ${k}`]))}</select></label>
-    ${field('Або своє фото', 'file', '', 'type="file" accept="image/*"')}
+    <label>Або готова іконка/фото<select name="icon">${d.id ? '<option value="">Залишити поточне фото</option>' : ''}${options(Object.entries(ICONS).map(([k, e]) => [k, `${e} ${k}`]))}</select></label>
     <div class="row"><button type="button" class="grow" data-act="close">Скасувати</button><button class="pri grow">Зберегти страву</button></div></form>`;
   $('#modal').showModal();
 }
@@ -273,25 +302,40 @@ function dishForm(id) {
 document.addEventListener('pointerdown', () => { audio = audio || new AudioContext(); audio.resume(); });
 document.addEventListener('submit', async (e) => {
   e.preventDefault();
-  const f = e.target, btn = f.querySelector('button.pri'), val = (n) => clean(f.elements[n].value.trim());
+  const f = e.target, btn = f.querySelector('button.pri'), val = (n) => f.elements[n] ? clean(f.elements[n].value.trim()) : '';
   btn.disabled = true;
   await run(async () => {
     if (f.dataset.form === 'auth') await submitAuth(f);
     if (f.dataset.form === 'profile') {
-      const patch = { address: val('address'), hours: val('hours'), eta: val('eta') };
+      const coverFile = f.elements.cover?.files?.[0];
+      const preset = val('coverPreset');
+      const patch = {
+        name: val('name'),
+        desc: val('desc'),
+        cats: [val('cat')],
+        address: val('address'),
+        phone: val('phone'),
+        hours: val('hours'),
+        eta: val('eta'),
+        fee: Math.max(0, Math.min(500, Math.round(+val('fee') || 0)))
+      };
+      if (coverFile) patch.photo = await compress(coverFile, 960, 0.8);
+      else if (preset) patch.photo = preset;
       await req('/venues/' + venue.id, 'PATCH', patch);
-      Object.assign(venue, patch); toast('Зміни збережено');
+      Object.assign(venue, patch);
+      render();
+      toast('Заклад та обкладинку оновлено ✓');
     }
     if (f.dataset.form === 'cat') await addCat(val('title'));
     if (f.dataset.form === 'dish') {
       const id = f.dataset.id, file = f.elements.file.files[0];
-      const photo = file ? await compress(file) : val('icon');
+      const photo = file ? await compress(file, 720, 0.78) : val('icon');
       const d = { name: val('name'), cat: val('newcat') || val('cat'), price: +val('price'), weight: val('weight'), desc: val('desc') };
       if (photo) d.photo = photo;
       if (await changeMenu((m) => {
         if (id) m.menu = m.menu.map((x) => x.id === id ? { ...x, ...d } : x); else m.menu.push({ id: uid('d'), stock: true, ...d });
         if (!m.menuCats.includes(d.cat)) m.menuCats.push(d.cat);
-      })) $('#modal').close();
+      })) { $('#modal').close(); toast('Страву збережено ✓'); }
     }
   });
   btn.disabled = false;
@@ -323,6 +367,14 @@ document.addEventListener('click', async (e) => {
     });
     loadOrders();
   }
+  if (act === 'saveprice') {
+    const inp = document.querySelector(`[data-price-in="${id}"]`);
+    const nextPrice = Math.round(Number(inp?.value || 0));
+    if (!nextPrice || nextPrice < 1) return toast('Вкажіть коректну ціну');
+    if (await changeMenu((m) => { m.menu.forEach((x) => { if (x.id === id) x.price = nextPrice; }); })) {
+      toast('Ціну оновлено: ' + nextPrice + ' ₴ ✓');
+    }
+  }
   if (act === 'dish') dishForm(id);
   if (act === 'close') $('#modal').close();
   if (act === 'del') changeMenu((m) => { m.menu = m.menu.filter((x) => x.id !== id); });
@@ -337,6 +389,16 @@ document.addEventListener('change', (e) => {
   const { stock } = e.target.dataset;
   if (stock) { const on = e.target.checked; changeMenu((m) => { m.menu.forEach((x) => { if (x.id === stock) x.stock = on; }); }); }
   if (e.target.id === 'switch') run(async () => { const v = (await venues()).find((x) => x.id === e.target.value); if (v) enter(v); });
+  if (e.target.type === 'file' && e.target.files?.[0]) {
+    const targetImg = e.target.name === 'cover' ? $('#cover-preview') : $('#dish-preview');
+    if (targetImg) targetImg.src = URL.createObjectURL(e.target.files[0]);
+  }
+  if (e.target.name === 'coverPreset' && e.target.value && $('#cover-preview')) {
+    $('#cover-preview').src = coverUrl(e.target.value);
+  }
+  if (e.target.name === 'icon' && e.target.value && $('#dish-preview')) {
+    $('#dish-preview').src = coverUrl(e.target.value);
+  }
 });
 setInterval(tick, 1000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');

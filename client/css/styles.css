@@ -4,21 +4,46 @@
 @font-face{font-family:'CG Manrope';font-weight:600;font-display:swap;src:url('./fonts/manrope-latin-600-normal.woff2') format('woff2');unicode-range:U+0000-00FF}
 @font-face{font-family:'CG Rubik';font-weight:800;font-display:swap;src:url('./fonts/rubik-cyrillic-800-normal.woff2') format('woff2');unicode-range:U+0400-045F,U+0490-0491}
 @font-face{font-family:'CG Rubik';font-weight:800;font-display:swap;src:url('./fonts/rubik-latin-800-normal.woff2') format('woff2');unicode-range:U+0000-00FF}
-/* ChillGo launch splash: converted from SplashScreen.tsx and ChillCatMascot.tsx */
-#cg-splash{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;background:#0d3b37;color:#f4fbf9;font-family:'CG Manrope',system-ui,sans-serif;transition:opacity .3s cubic-bezier(.16,1,.3,1),transform .3s cubic-bezier(.16,1,.3,1)}
-#cg-splash.cgs-out{opacity:0;transform:scale(1.03);pointer-events:none}
+/* ChillGo 2-second animated Eating Cat splash screen */
+#cg-splash{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;background:radial-gradient(circle at 50% 32%,#13564d 0%,#0b2f2b 70%,#071f1c 100%);color:#f4fbf9;font-family:'CG Manrope',system-ui,sans-serif;transition:opacity .32s cubic-bezier(.16,1,.3,1),transform .32s cubic-bezier(.16,1,.3,1)}
+#cg-splash.cgs-out{opacity:0;transform:scale(1.04);pointer-events:none}
 #cg-splash *{box-sizing:border-box;margin:0}
-.cgs-cat{width:160px;height:160px;animation:cgs-pop .6s linear backwards}
+.cgs-cat{width:196px;height:196px;animation:cgs-pop .5s cubic-bezier(.34,1.56,.64,1) backwards}
 .cgs-cat svg{width:100%;height:100%;overflow:visible}
-.cgs-bob{animation:cgs-bob 3.2s infinite}.cgs-tail{animation:cgs-tail 3s infinite}.cgs-paw{animation:cgs-paw 3.2s infinite}
-#cg-splash h1{margin-top:12px;font:800 36px/40px 'CG Rubik','CG Manrope',system-ui,sans-serif;letter-spacing:-.025em;color:inherit;animation:cgs-rise10 .28s ease-out .1s backwards}
-#cg-splash p{margin-top:6px;max-width:320px;text-align:center;font-size:14px;line-height:20px;color:#b7dbd6;animation:cgs-rise8 .28s ease-out .18s backwards}
-#cg-splash button{margin-top:28px;padding:10px 24px;border-radius:12px;border:1px solid #ffffff38;background:#ffffff24;color:inherit;font:600 14px/20px 'CG Manrope',system-ui,sans-serif;cursor:pointer;animation:cgs-fade .3s .2s backwards;transition:transform .15s}
-#cg-splash button:active{transform:scale(.95)}
-@keyframes cgs-pop{0.00%{opacity:0.000;transform:translateY(18.00px) scale(0.7800)}8.33%{opacity:0.253;transform:translateY(13.44px) scale(0.8357)}16.67%{opacity:0.657;transform:translateY(6.18px) scale(0.9245)}25.00%{opacity:0.938;transform:translateY(1.12px) scale(0.9864)}33.33%{opacity:1.000;transform:translateY(-1.05px) scale(1.0128)}41.67%{opacity:1.000;transform:translateY(-1.32px) scale(1.0161)}50.00%{opacity:1.000;transform:translateY(-0.84px) scale(1.0103)}58.33%{opacity:1.000;transform:translateY(-0.33px) scale(1.0040)}66.67%{opacity:1.000;transform:translateY(-0.01px) scale(1.0002)}75.00%{opacity:0.995;transform:translateY(0.10px) scale(0.9988)}83.33%{opacity:0.995;transform:translateY(0.09px) scale(0.9989)}91.67%{opacity:0.997;transform:translateY(0.05px) scale(0.9994)}100.00%{opacity:1.000;transform:translateY(0.00px) scale(1.0000)}}
-@keyframes cgs-bob{0%,100%{transform:translateY(0) rotate(-1.5deg);animation-timing-function:ease-in-out}50%{transform:translateY(-6px) rotate(1.5deg);animation-timing-function:ease-in-out}}
-@keyframes cgs-tail{0%,50%,100%{animation-timing-function:ease-in-out}0%,100%{transform:rotate(0)}50%{transform:rotate(5deg)}}
-@keyframes cgs-paw{0%,50%,100%{animation-timing-function:ease-in-out}0%,100%{transform:rotate(0)}50%{transform:rotate(-5deg)}}
+.cgs-bob{animation:cgs-bob .72s ease-in-out infinite}
+.cgs-head{animation:cgs-head-munch .72s ease-in-out infinite}
+.cgs-tail{animation:cgs-tail .9s ease-in-out infinite}
+.cgs-eat-paw{animation:cgs-eat-paw .72s ease-in-out infinite}
+.cgs-mouth-open{animation:cgs-mouth-open .72s ease-in-out infinite}
+.cgs-cheeks{animation:cgs-cheeks .72s ease-in-out infinite}
+.cgs-ear-l{animation:cgs-ear-l 1.44s ease-in-out infinite}
+.cgs-ear-r{animation:cgs-ear-r 1.44s ease-in-out infinite}
+.cgs-steam-1{animation:cgs-steam 1.5s ease-out infinite}
+.cgs-steam-2{animation:cgs-steam 1.5s ease-out .45s infinite}
+.cgs-crumb-1{animation:cgs-crumb-l .72s ease-out infinite}
+.cgs-crumb-2{animation:cgs-crumb-r .72s ease-out .16s infinite}
+.cgs-yum-heart{animation:cgs-heart 1.4s ease-out infinite}
+#cg-splash h1{margin-top:8px;font:800 36px/40px 'CG Rubik','CG Manrope',system-ui,sans-serif;letter-spacing:-.025em;color:#fff;animation:cgs-rise10 .28s ease-out .08s backwards}
+#cg-splash h1 span{color:#34d399}
+#cg-splash p{margin-top:6px;max-width:300px;text-align:center;font-size:14px;line-height:20px;color:#b7dbd6;animation:cgs-rise8 .28s ease-out .15s backwards}
+.cgs-progress{margin-top:18px;width:min(220px,68vw);height:6px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden}
+.cgs-progress i{display:block;height:100%;width:100%;border-radius:99px;background:linear-gradient(90deg,#10b981,#6ee7b7);transform-origin:left;animation:cgs-bar 2s cubic-bezier(.2,.7,.3,1) forwards}
+#cg-splash button{margin-top:20px;padding:9px 22px;border-radius:99px;border:1px solid rgba(255,255,255,.24);background:rgba(255,255,255,.12);color:#e6faf5;font:600 13px/18px 'CG Manrope',system-ui,sans-serif;cursor:pointer;animation:cgs-fade .3s .2s backwards;transition:transform .15s,background .15s}
+#cg-splash button:active{transform:scale(.95);background:rgba(255,255,255,.22)}
+@keyframes cgs-pop{from{opacity:0;transform:translateY(18px) scale(.82)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes cgs-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes cgs-head-munch{0%,100%{transform:translateY(0) rotate(0deg)}45%{transform:translateY(4px) rotate(-2.5deg)}72%{transform:translateY(1px) rotate(2deg)}}
+@keyframes cgs-tail{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(14deg)}}
+@keyframes cgs-eat-paw{0%,100%{transform:translate(0,0) rotate(6deg)}42%,58%{transform:translate(20px,-24px) rotate(-22deg)}}
+@keyframes cgs-mouth-open{0%,24%,82%,100%{transform:scaleY(.22)}45%,62%{transform:scaleY(1.15)}}
+@keyframes cgs-cheeks{0%,100%{transform:scale(1)}50%{transform:scale(1.18)}}
+@keyframes cgs-ear-l{0%,100%{transform:rotate(0deg)}50%{transform:rotate(-7deg)}}
+@keyframes cgs-ear-r{0%,100%{transform:rotate(0deg)}50%{transform:rotate(7deg)}}
+@keyframes cgs-steam{0%{opacity:0;transform:translateY(4px) scale(.8)}35%{opacity:.75}100%{opacity:0;transform:translateY(-22px) scale(1.15)}}
+@keyframes cgs-crumb-l{0%,35%{opacity:0;transform:translate(0,0) scale(.5)}55%{opacity:1}100%{opacity:0;transform:translate(-18px,14px) scale(1.1)}}
+@keyframes cgs-crumb-r{0%,35%{opacity:0;transform:translate(0,0) scale(.5)}55%{opacity:1}100%{opacity:0;transform:translate(18px,12px) scale(1.1)}}
+@keyframes cgs-heart{0%{opacity:0;transform:translateY(8px) scale(.6)}30%{opacity:1;transform:translateY(-6px) scale(1.05)}100%{opacity:0;transform:translateY(-30px) scale(.9)}}
+@keyframes cgs-bar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @keyframes cgs-rise10{from{opacity:0;transform:translateY(10px)}}
 @keyframes cgs-rise8{from{opacity:0;transform:translateY(8px)}}
 @keyframes cgs-fade{from{opacity:0}}

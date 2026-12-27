@@ -1,5 +1,5 @@
 /* Спочатку мережа, кеш лише коли немає зв’язку. Запити до Firebase не кешуються. */
-const CACHE = 'cgx-v5';
+const CACHE = 'cgx-v6';
 const SHELL = ['./', './index.html', './manifest.json', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', (e) => {
   self.skipWaiting();

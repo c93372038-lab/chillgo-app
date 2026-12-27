@@ -5,15 +5,68 @@
     if (!r.ok) throw new Error('Firebase ' + r.status);
     return r.json();
   }
-  /* База відкрита для запису, тому все прочитане очищаємо перед вставкою в HTML */
+  /* База може редагуватись різними додатками — очищаємо все прочитане перед вставкою в HTML */
   function clean(v, k) {
     if (typeof v === 'string') {
-      if (k === 'photo') return /^([a-z0-9_]+|data:image\/jpeg;base64,[A-Za-z0-9+/=]+)$/.test(v) ? v : 'hero';
+      if (k === 'photo') return /^([a-z0-9_]+|data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+)$/.test(v) ? v : 'hero';
       return v.replace(/[<>]/g, '').replace(/"/g, '”').replace(/'/g, '’');
     }
     if (Array.isArray(v)) return v.filter((x) => x != null).map((x) => clean(x));
     if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([a, b]) => [a, clean(b, a)]));
     return v;
+  }
+  function normPhone(p) {
+    let d = String(p || '').replace(/\D/g, '');
+    if (d.length === 10 && d.startsWith('0')) d = '38' + d;
+    if (d.length === 9) d = '380' + d;
+    return /^380\d{9}$/.test(d) ? d : '';
+  }
+  function kyivDay() {
+    try {
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    } catch (e) {
+      return new Date(Date.now() + 2 * 3600000).toISOString().slice(0, 10);
+    }
+  }
+  /* /users/{380XXXXXXXXX}: 1 номер телефону = 1 акаунт, баланс бонусів стартує з 0 ₴ */
+  async function userGet(phone) {
+    const key = normPhone(phone);
+    if (!key) return null;
+    const raw = await req('/users/' + key);
+    return raw ? clean(raw) : null;
+  }
+  async function userSave(phone, patch) {
+    const key = normPhone(phone);
+    if (!key) return null;
+    return req('/users/' + key, 'PATCH', Object.assign({ phone: key, updatedAt: Date.now() }, patch));
+  }
+  async function userRegisterOrLogin(phone, name, authUid) {
+    const key = normPhone(phone);
+    if (!key) throw new Error('Невірний номер телефону');
+    const existing = await userGet(key);
+    const now = Date.now();
+    if (existing) {
+      const patch = { lastLoginAt: now };
+      if (authUid && !existing.uid) patch.uid = authUid;
+      if (!existing.name && name) patch.name = clean(name);
+      await req('/users/' + key, 'PATCH', patch);
+      return { existing: true, user: Object.assign({}, existing, patch) };
+    }
+    const fresh = {
+      phone: key,
+      name: clean(String(name || 'Клієнт').trim().slice(0, 60)),
+      email: '',
+      uid: authUid || '',
+      bonusBalance: 0,
+      bonusToday: 0,
+      bonusPoints: 0,
+      bonusBest: 0,
+      bonusDay: kyivDay(),
+      createdAt: now,
+      lastLoginAt: now
+    };
+    await req('/users/' + key, 'PUT', fresh);
+    return { existing: false, user: fresh };
   }
   /* /venues = { id: venue }. Порожня база: завантажуємо заклади з data.js */
   async function venues() {
@@ -24,5 +77,5 @@
     }
     return Object.values(clean(data)).filter((v) => v && /^[\w-]+$/.test(v.id)).map((v) => Object.assign(v, { menu: v.menu || [], cats: v.cats || [] }));
   }
-  window.Cloud = { req, clean, venues };
+  window.Cloud = { req, clean, venues, normPhone, kyivDay, userGet, userSave, userRegisterOrLogin };
 })();

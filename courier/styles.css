@@ -86,3 +86,7 @@ button:active:not(:disabled),.fab:active,.call:active{transform:scale(.96)}
 #sheet{border-radius:26px 26px 0 0;box-shadow:0 -10px 32px rgba(16,35,28,.16)}
 #sheet::before{content:"";display:block;width:40px;height:4px;border-radius:99px;background:#d8e0dc;margin:10px auto 0}
 .call{display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:10px 12px;border-radius:12px;font-size:14px;white-space:nowrap}
+.top-pill{position:fixed;left:50%;transform:translateX(-50%);top:calc(20px + env(safe-area-inset-top));z-index:1001;background:#fff;color:var(--ink);padding:10px 16px;border-radius:99px;box-shadow:0 4px 16px rgba(0,0,0,.16);display:flex;align-items:center;gap:8px;font-size:14px;white-space:nowrap}
+.dot-st{width:10px;height:10px;border-radius:50%;background:var(--red);flex:none}
+.dot-st.on{background:var(--g);box-shadow:0 0 0 4px rgba(0,168,107,.22)}
+.feed-list{display:grid;gap:12px;max-height:36dvh;overflow:auto;padding-bottom:4px}

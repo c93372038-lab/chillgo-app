@@ -716,7 +716,8 @@
     phone: '<path d="M5 3h4l2 5-3 2c1 3 3 5 6 6l2-3 5 2v4c-1 5-19-1-16-16z"/>',
     mail: '<path d="M3 5h18v14H3zM3 6l9 7 9-7"/>', card: '<path d="M3 5h18v14H3zM3 10h18"/>',
     chat: '<path d="M21 12a9 8 0 01-13 7l-5 2 2-5a9 8 0 1116-4z"/><path d="M8 12h.01M12 12h.01M16 12h.01"/>',
-    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>'
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>',
+    shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/>'
   };
   const gameCard = () => '<button type="button" class="run-card" data-act="game"><i>' + window.FoodArt.burger + '</i><span><b>🎮 Міні-гра: ChillGo Runner</b><small>Збирай бонуси поки чекаєш кур’єра</small></span><em>›</em></button>';
   function screenProfile() {
@@ -733,7 +734,7 @@
       '<div class="p2-card p2-lv"><div><b>Рівень гурмана</b><small>' + (free ? 'Наступна доставка безкоштовна' : n + ' з 5 замовлень до безкоштовної доставки') + '</small><div class="p2-bar"><u style="width:' + (free ? 100 : n * 20) + '%"></u></div></div><div class="p2-gift">' + sv(PI.gift, 32) + '<small>+ подарунок</small></div></div>' +
       '<div class="p2-grid">' + pill('profAddr', 'pin', 'Мої адреси') + pill('favJump', 'heart', 'Обране') + pill('profPromo', 'ticket', 'Промокоди') + pill('invite', 'gift', 'Запросити друга') + '</div>' +
       '<div class="p2-card"><h3>Мій акаунт</h3>' + row('editName', 'user', 'Ім’я', esc(u.name)) + row('profPhone', 'phone', 'Телефон', phone) + row('editEmail', 'mail', 'Пошта', esc(u.email || 'не вказана')) + row('profPay', 'card', 'Спосіб оплати', ui.payment === 'transfer' ? 'Переказ (QR)' : 'Готівка') + '</div>' +
-      '<div class="p2-card"><h3>Допомога</h3>' + row('support', 'chat', 'Підтримка', 'AI-підтримка 24/7') + row('profAbout', 'info', 'Про додаток', 'ChillGo v2.4') + '</div>' +
+      '<div class="p2-card"><h3>Допомога</h3>' + row('support', 'chat', 'Підтримка', 'AI-підтримка 24/7') + row('profPolicy', 'shield', 'Політика та умови', window.ChillPolicy && window.ChillPolicy.isAccepted() ? 'Прийнято ✓' : 'Ознайомитись') + row('profAbout', 'info', 'Про додаток', 'ChillGo v2.4') + '</div>' +
       '<button class="p2-perm" data-perm-row><b>Сповіщення та геолокація</b><small></small></button>' +
       '<button class="p2-test" data-test-push>Тест сповіщення телефону</button><p class="p2-msg" data-push-msg role="status"></p>' +
       '<button class="p2-out" data-act="logout">Вийти з акаунту</button><div style="height:96px"></div></div>';
@@ -960,6 +961,10 @@
     game() { window.Runner.open(ui.session.phone, () => { if (ui.session) draw(); }); },
     profPhone() {
       drawer('Телефон', note('Номер використовується для входу.') + cta('ok', 'Зрозуміло'), (k, id, close) => close());
+    },
+    profPolicy() {
+      if (window.ChillPolicy && window.ChillPolicy.open) window.ChillPolicy.open(true);
+      else window.open('../privacy.html', '_blank', 'noopener');
     },
     profAbout() {
       drawer('Про додаток', empty('info', 'ChillGo v2.4', 'Доставка їжі з улюблених закладів Рівного.') + cta('ok', 'Зрозуміло'), (k, id, close) => close());

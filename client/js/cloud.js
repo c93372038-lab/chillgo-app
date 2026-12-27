@@ -45,10 +45,12 @@
     if (!key) throw new Error('Невірний номер телефону');
     const existing = await userGet(key);
     const now = Date.now();
+    const polState = window.ChillPolicy && window.ChillPolicy.readState ? window.ChillPolicy.readState() : null;
     if (existing) {
       const patch = { lastLoginAt: now };
       if (authUid && !existing.uid) patch.uid = authUid;
       if (!existing.name && name) patch.name = clean(name);
+      if (polState && polState.acceptedAt && !existing.policyAcceptedAt) patch.policyAcceptedAt = polState.acceptedAt;
       await req('/users/' + key, 'PATCH', patch);
       return { existing: true, user: Object.assign({}, existing, patch) };
     }
@@ -62,6 +64,7 @@
       bonusPoints: 0,
       bonusBest: 0,
       bonusDay: kyivDay(),
+      policyAcceptedAt: (polState && polState.acceptedAt) || now,
       createdAt: now,
       lastLoginAt: now
     };

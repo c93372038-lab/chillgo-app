@@ -14,7 +14,7 @@
   function fmt(d) { return [d.slice(0, 2), d.slice(2, 5), d.slice(5, 7), d.slice(7, 9)].filter(Boolean).join(' '); }
   function local(v) { var d = v.replace(/\D/g, ''); if (d.length > 9 && d.indexOf('380') === 0) d = d.slice(3); if (d.charAt(0) === '0') d = d.slice(1); return d.slice(0, 9); }
   function cfg() { return window.CHILLGO_FIREBASE_WEB_CONFIG || {}; }
-  function hasRealAuth() { var c = cfg(); return !!(c.apiKey && c.authDomain); }
+  function hasRealAuth() { var c = cfg(); return !!(c.apiKey && c.authDomain && c.phoneAuthEnabled === true); }
   function hasWebhookSms() { var c = cfg(); return !!(c.smsWebhookUrl && /^https:\/\//.test(c.smsWebhookUrl)); }
 
   function loadFirebaseAuth() {

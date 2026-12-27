@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "spring-discipline-2tpdm",
+    "production": "spring-discipline-2tpdm"
+  }
+}

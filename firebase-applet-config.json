@@ -1,0 +1,11 @@
+{
+  "apiKey": "AIzaSyCBABLxnU4cdA7noKx54Ok4P28qyJpSHKQ",
+  "appId": "1:593802089150:web:fddce1571896a7462f84ef",
+  "authDomain": "spring-discipline-2tpdm.firebaseapp.com",
+  "messagingSenderId": "593802089150",
+  "projectId": "spring-discipline-2tpdm",
+  "projectNumber": "593802089150",
+  "storageBucket": "spring-discipline-2tpdm.firebasestorage.app",
+  "version": "2",
+  "firestoreDatabaseId": "chillgo-db"
+}

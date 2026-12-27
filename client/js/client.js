@@ -1023,7 +1023,10 @@
       const sms = document.getElementById('sms'); if (sms) sms.remove();
       ui.screen = 'home'; ui.tab = 'home'; draw(); UI.toast('Вітаємо у ChillGo!', 'ok');
     },
-    logout() { ui.session = null; lsSet(SESSION_KEY, null); ui.step = 'phone'; ui.screen = 'auth'; draw(); },
+    logout() {
+      try { if (window.firebase && window.firebase.auth) window.firebase.auth().signOut().catch(() => {}); } catch (e) {}
+      ui.session = null; lsSet(SESSION_KEY, null); ui.step = 'phone'; ui.screen = 'auth'; draw();
+    },
     cat(el) { ui.cat = el.dataset.id; draw(); },
     clearQ() { ui.q = ''; draw(); },
     resetFilter() { ui.cat = 'all'; ui.q = ''; draw(); },

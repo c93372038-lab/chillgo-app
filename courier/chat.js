@@ -25,6 +25,7 @@
 
   /* role: 'courier' або 'customer'; button: кнопка відкриття чату. Повертає { stop } */
   function attach(key, role, button, presets = []) {
+    if (!/^[\w-]+$/.test(String(key || ''))) return { stop() {} };
     const path = DB + '/orders/' + encodeURIComponent(key) + '/chat.json', store = 'cg_read_' + role + key;
     const box = document.createElement('dialog');
     box.className = 'cg-chat';

@@ -45,8 +45,12 @@ async function tx(path, fn) {
   }
   return false;
 }
+const safeKey = (k) => /^[\w-]+$/.test(String(k || ''));
+function esc(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
 function clean(v) {
-  if (typeof v === 'string') return v.replace(/[<>]/g, '').replace(/"/g, '”').replace(/'/g, '’');
+  if (typeof v === 'string') return v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F<>]/g, '').replace(/"/g, '”').replace(/'/g, '’');
   if (Array.isArray(v)) return v.map(clean);
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, clean(x)]));
   return v;
@@ -114,6 +118,7 @@ function patchFor(o, status) {
 }
 
 async function setStatus(key, status, from) {
+  if (!safeKey(key)) return toast('Невірний ключ замовлення');
   await run(async () => {
     const ok = await tx('/orders/' + key, (o) => (from && !from.includes(o.status) ? null : patchFor(o, status)));
     if (!ok) toast('Замовлення вже змінилося. Перевірте статус.');
@@ -128,7 +133,7 @@ function statusBadge(o) {
   if (o.status === 'cooking') return '<span class="badge amber">Готується</span>';
   if (o.status === 'ready_for_pickup') return '<span class="badge green">Готове до видачі</span>';
   if (o.status === 'delivered') return '<span class="badge green">Доставлено ✓</span>';
-  return `<span class="badge red">${NAMES[o.status] || o.status}</span>`;
+  return `<span class="badge red">${esc(NAMES[o.status] || o.status)}</span>`;
 }
 
 function orderCard(o, pendingMode) {
@@ -139,25 +144,25 @@ function orderCard(o, pendingMode) {
     : 'Готівка';
   const approveText = isTransfer ? 'Оплату отримано ✓' : 'Підтвердити замовлення (готівка) ✓';
   const calls = [
-    c.phone ? `<a class="call-btn" href="${tel(c.phone)}">📞 Клієнт</a>` : '',
-    v.phone ? `<a class="call-btn alt" href="${tel(v.phone)}">📞 Заклад</a>` : '',
-    o.courierPhone ? `<a class="call-btn alt" href="${tel(o.courierPhone)}">📞 Кур’єр</a>` : ''
+    c.phone ? `<a class="call-btn" href="${esc(tel(c.phone))}">📞 Клієнт</a>` : '',
+    v.phone ? `<a class="call-btn alt" href="${esc(tel(v.phone))}">📞 Заклад</a>` : '',
+    o.courierPhone ? `<a class="call-btn alt" href="${esc(tel(o.courierPhone))}">📞 Кур’єр</a>` : ''
   ].filter(Boolean).join('');
 
   return `<article class="ticket ${pendingMode ? 'new' : ''}">
     <div class="row">
-      <span class="num grow">№${o.id || o.key}</span>
+      <span class="num grow">№${esc(o.id || o.key)}</span>
       ${statusBadge(o)}
     </div>
-    <div class="mut">${stamp(o.createdAt)}${o.courierStage ? ' · <b>' + (STAGES[o.courierStage] || o.courierStage) + '</b>' : ''}</div>
-    <div><b>🏪 ${v.name || 'Невідомий заклад'}</b><div class="mut">${itemsText(o) || '—'}</div></div>
-    <div><b>👤 ${c.name || 'Клієнт'}</b> · <span class="mut">${c.phone || ''}</span><br><span class="mut">📍 ${c.address || o.customerAddress || '—'}</span></div>
-    ${o.courierName ? `<div class="mut">🛵 Кур’єр: <b>${o.courierName}</b>${o.courierTransport ? ' (' + o.courierTransport + ')' : ''}</div>` : ''}
+    <div class="mut">${esc(stamp(o.createdAt))}${o.courierStage ? ' · <b>' + esc(STAGES[o.courierStage] || o.courierStage) + '</b>' : ''}</div>
+    <div><b>🏪 ${esc(v.name || 'Невідомий заклад')}</b><div class="mut">${esc(itemsText(o) || '—')}</div></div>
+    <div><b>👤 ${esc(c.name || 'Клієнт')}</b> · <span class="mut">${esc(c.phone || '')}</span><br><span class="mut">📍 ${esc(c.address || o.customerAddress || '—')}</span></div>
+    ${o.courierName ? `<div class="mut">🛵 Кур’єр: <b>${esc(o.courierName)}</b>${o.courierTransport ? ' (' + esc(o.courierTransport) + ')' : ''}</div>` : ''}
     <div class="row"><span class="num">${+o.total || 0} ₴</span><span class="mut grow">${payText}</span></div>
     ${calls ? `<div class="call-row">${calls}</div>` : ''}
     ${pendingMode
-      ? `<div class="row"><button class="pri grow" data-set="paid_new" data-key="${o.key}">${approveText}</button><button class="danger" data-set="cancelled" data-key="${o.key}">Скасувати</button></div>`
-      : `<div class="row"><button type="button" class="grow" data-inspect="${o.key}">🔍 Деталі та керування</button></div>`}
+      ? `<div class="row"><button class="pri grow" data-set="paid_new" data-key="${esc(o.key)}">${approveText}</button><button class="danger" data-set="cancelled" data-key="${esc(o.key)}">Скасувати</button></div>`
+      : `<div class="row"><button type="button" class="grow" data-inspect="${esc(o.key)}">🔍 Деталі та керування</button></div>`}
   </article>`;
 }
 
@@ -167,42 +172,42 @@ function openOrderModal(key) {
   const c = o.customer || {}, v = venues[o.venueId] || {};
   const dlg = $('#order-modal');
   const calls = [
-    c.phone ? `<a class="call-btn" href="${tel(c.phone)}">📞 Клієнт (${c.phone})</a>` : '',
-    v.phone ? `<a class="call-btn alt" href="${tel(v.phone)}">📞 Заклад (${v.phone})</a>` : '',
-    o.courierPhone ? `<a class="call-btn alt" href="${tel(o.courierPhone)}">📞 Кур’єр (${o.courierPhone})</a>` : ''
+    c.phone ? `<a class="call-btn" href="${esc(tel(c.phone))}">📞 Клієнт (${esc(c.phone)})</a>` : '',
+    v.phone ? `<a class="call-btn alt" href="${esc(tel(v.phone))}">📞 Заклад (${esc(v.phone)})</a>` : '',
+    o.courierPhone ? `<a class="call-btn alt" href="${esc(tel(o.courierPhone))}">📞 Кур’єр (${esc(o.courierPhone)})</a>` : ''
   ].filter(Boolean).join('');
 
   dlg.innerHTML = `<div class="stack">
-    <div class="row"><h2 class="grow">Замовлення №${o.id || o.key}</h2>${statusBadge(o)}<button type="button" data-close-modal>✕</button></div>
+    <div class="row"><h2 class="grow">Замовлення №${esc(o.id || o.key)}</h2>${statusBadge(o)}<button type="button" data-close-modal>✕</button></div>
     <div class="call-row">${calls || '<span class="mut">Телефони не вказані</span>'}</div>
     <article class="ticket" style="box-shadow:none">
       <dl>
-        <dt>Створено</dt><dd>${stamp(o.createdAt)}</dd>
-        <dt>Заклад</dt><dd>${v.name || '—'} (${v.address || ''})</dd>
-        <dt>Страви</dt><dd>${itemsText(o) || '—'}</dd>
-        <dt>Клієнт</dt><dd>${c.name || '—'} · ${c.phone || ''}</dd>
-        <dt>Адреса</dt><dd>${c.address || o.customerAddress || '—'}</dd>
-        <dt>Коментар</dt><dd>${o.comment || '—'}</dd>
-        <dt>Сума</dt><dd>${+o.total || 0} ₴ (доставка ${+o.fee || 0} ₴${o.discount ? ', знижка −' + o.discount + ' ₴' : ''})</dd>
-        <dt>Оплата</dt><dd>${o.payment === 'transfer' ? 'Переказ (QR)' : 'Готівка'}${o.paidAt ? ' · Підтверджено ' + stamp(o.paidAt) : (o.claimed ? ' · Клієнт натиснув «Оплатив»' : ' · Не підтверджено')}</dd>
-        <dt>Кур’єр</dt><dd>${o.courierName ? o.courierName + ' · ' + (STAGES[o.courierStage] || 'призначений') : 'Ще не призначений'}</dd>
+        <dt>Створено</dt><dd>${esc(stamp(o.createdAt))}</dd>
+        <dt>Заклад</dt><dd>${esc(v.name || '—')} (${esc(v.address || '')})</dd>
+        <dt>Страви</dt><dd>${esc(itemsText(o) || '—')}</dd>
+        <dt>Клієнт</dt><dd>${esc(c.name || '—')} · ${esc(c.phone || '')}</dd>
+        <dt>Адреса</dt><dd>${esc(c.address || o.customerAddress || '—')}</dd>
+        <dt>Коментар</dt><dd>${esc(o.comment || '—')}</dd>
+        <dt>Сума</dt><dd>${+o.total || 0} ₴ (доставка ${+o.fee || 0} ₴${o.discount ? ', знижка −' + (+o.discount || 0) + ' ₴' : ''})</dd>
+        <dt>Оплата</dt><dd>${o.payment === 'transfer' ? 'Переказ (QR)' : 'Готівка'}${o.paidAt ? ' · Підтверджено ' + esc(stamp(o.paidAt)) : (o.claimed ? ' · Клієнт натиснув «Оплатив»' : ' · Не підтверджено')}</dd>
+        <dt>Кур’єр</dt><dd>${o.courierName ? esc(o.courierName) + ' · ' + esc(STAGES[o.courierStage] || 'призначений') : 'Ще не призначений'}</dd>
       </dl>
     </article>
     <div class="timeline">
       <b>Хронологія</b>
-      <div class="tl-row"><span>Створено</span><span>${stamp(o.createdAt)}</span></div>
-      <div class="tl-row"><span>Підтверджено модератором</span><span>${stamp(o.paidAt)}</span></div>
-      <div class="tl-row"><span>Прийнято закладом</span><span>${stamp(o.acceptedAt)}</span></div>
-      <div class="tl-row"><span>Готово на кухні</span><span>${stamp(o.readyAt)}</span></div>
-      <div class="tl-row"><span>Доставлено</span><span>${stamp(o.deliveredAt)}</span></div>
+      <div class="tl-row"><span>Створено</span><span>${esc(stamp(o.createdAt))}</span></div>
+      <div class="tl-row"><span>Підтверджено модератором</span><span>${esc(stamp(o.paidAt))}</span></div>
+      <div class="tl-row"><span>Прийнято закладом</span><span>${esc(stamp(o.acceptedAt))}</span></div>
+      <div class="tl-row"><span>Готово на кухні</span><span>${esc(stamp(o.readyAt))}</span></div>
+      <div class="tl-row"><span>Доставлено</span><span>${esc(stamp(o.deliveredAt))}</span></div>
     </div>
     <label>Змінити статус вручну
-      <select data-manual-key="${o.key}">
-        ${Object.entries(NAMES).map(([k, t]) => `<option value="${k}" ${k === o.status ? 'selected' : ''}>${t}</option>`).join('')}
+      <select data-manual-key="${esc(o.key)}">
+        ${Object.entries(NAMES).map(([k, t]) => `<option value="${esc(k)}" ${k === o.status ? 'selected' : ''}>${esc(t)}</option>`).join('')}
       </select>
     </label>
-    ${WAIT.includes(o.status) ? `<button class="pri big" data-set="paid_new" data-key="${o.key}">${o.payment === 'transfer' ? 'Оплату отримано ✓' : 'Підтвердити замовлення ✓'}</button>` : ''}
-    ${!['delivered', 'cancelled'].includes(o.status) ? `<button class="danger big" data-set="cancelled" data-key="${o.key}" data-any="1">Скасувати замовлення</button>` : ''}
+    ${WAIT.includes(o.status) ? `<button class="pri big" data-set="paid_new" data-key="${esc(o.key)}">${o.payment === 'transfer' ? 'Оплату отримано ✓' : 'Підтвердити замовлення ✓'}</button>` : ''}
+    ${!['delivered', 'cancelled'].includes(o.status) ? `<button class="danger big" data-set="cancelled" data-key="${esc(o.key)}" data-any="1">Скасувати замовлення</button>` : ''}
   </div>`;
   if (!dlg.open) dlg.showModal();
 }
@@ -275,7 +280,7 @@ function renderMain() {
     main.innerHTML = `${kpiHtml()}
       <div class="toolbar">
         <div class="search-box">
-          <input id="q-orders" type="search" placeholder="🔍 Пошук: № замовлення, телефон, ім’я, заклад, кур’єр, адреса…" value="${clean(orderQuery)}">
+          <input id="q-orders" type="search" placeholder="🔍 Пошук: № замовлення, телефон, ім’я, заклад, кур’єр, адреса…" value="${esc(orderQuery)}">
           ${orderQuery ? '<button type="button" data-clear="orders">✕</button>' : ''}
         </div>
         <div class="chips">
@@ -293,18 +298,18 @@ function renderMain() {
     const q = venueQuery.trim().toLowerCase();
     const list = Object.values(venues).filter((v) => v && v.id && (!q || [v.name, v.address, v.phone, v.ownerName].join(' ').toLowerCase().includes(q)));
     main.innerHTML = `
-      <div class="toolbar"><div class="search-box"><input id="q-venues" type="search" placeholder="🔍 Пошук закладу за назвою, адресою або телефоном…" value="${clean(venueQuery)}"></div></div>
+      <div class="toolbar"><div class="search-box"><input id="q-venues" type="search" placeholder="🔍 Пошук закладу за назвою, адресою або телефоном…" value="${esc(venueQuery)}"></div></div>
       <h2>🏪 Заклади Рівного (${list.length})</h2>
       <div class="grid">${list.map((v) => {
         const vOrders = orders.filter((o) => o.venueId === v.id && o.status !== 'cancelled');
         const open = v.work === 'open';
         return `<article class="ticket">
-          <div class="row"><b class="grow">${v.name}</b><span class="badge ${open ? 'green' : 'red'}">${open ? 'Відкрито' : 'Пауза / Закрито'}</span></div>
-          <div class="mut">📍 ${v.address || 'Рівне'} · 🕒 ${v.hours || '10:00–22:00'} · ⏱ ${v.eta || '20–30'} хв</div>
-          <div class="mut">Страв у меню: <b>${Object.values(v.menu || {}).length}</b> · Доставка: <b>${v.fee ?? PAY} ₴</b> · Замовлень: <b>${vOrders.length}</b></div>
+          <div class="row"><b class="grow">${esc(v.name)}</b><span class="badge ${open ? 'green' : 'red'}">${open ? 'Відкрито' : 'Пауза / Закрито'}</span></div>
+          <div class="mut">📍 ${esc(v.address || 'Рівне')} · 🕒 ${esc(v.hours || '10:00–22:00')} · ⏱ ${esc(v.eta || '20–30')} хв</div>
+          <div class="mut">Страв у меню: <b>${Object.values(v.menu || {}).length}</b> · Доставка: <b>${+((v.fee ?? PAY)) || 0} ₴</b> · Замовлень: <b>${vOrders.length}</b></div>
           <div class="call-row">
-            ${v.phone ? `<a class="call-btn" href="${tel(v.phone)}">📞 Подзвонити (${v.phone})</a>` : ''}
-            <button type="button" class="${open ? 'danger' : 'pri'}" data-toggle-venue="${v.id}" data-work="${open ? 'closed' : 'open'}">${open ? 'Поставити на паузу' : 'Відкрити заклад'}</button>
+            ${v.phone ? `<a class="call-btn" href="${esc(tel(v.phone))}">📞 Подзвонити (${esc(v.phone)})</a>` : ''}
+            <button type="button" class="${open ? 'danger' : 'pri'}" data-toggle-venue="${esc(v.id)}" data-work="${open ? 'closed' : 'open'}">${open ? 'Поставити на паузу' : 'Відкрити заклад'}</button>
           </div>
         </article>`;
       }).join('') || '<p class="mut">Закладів не знайдено.</p>'}</div>`;
@@ -313,18 +318,18 @@ function renderMain() {
     const list = Object.values(couriers).filter((c) => c && c.id && (!q || [c.name, c.phone, c.transport].join(' ').toLowerCase().includes(q)))
       .sort((a, b) => Number(!!b.online) - Number(!!a.online));
     main.innerHTML = `
-      <div class="toolbar"><div class="search-box"><input id="q-couriers" type="search" placeholder="🔍 Пошук кур’єра за ім’ям або телефоном…" value="${clean(courierQuery)}"></div></div>
+      <div class="toolbar"><div class="search-box"><input id="q-couriers" type="search" placeholder="🔍 Пошук кур’єра за ім’ям або телефоном…" value="${esc(courierQuery)}"></div></div>
       <h2>🛵 Кур’єри (${list.length})</h2>
       <div class="grid">${list.map((c) => {
         const activeOrd = orders.find((o) => o.courierId === c.id && !['delivered', 'cancelled'].includes(o.status));
         const doneAll = orders.filter((o) => o.courierId === c.id && o.status === 'delivered');
         const todayPay = doneAll.filter((o) => new Date(o.deliveredAt).toDateString() === todayStr()).reduce((s, o) => s + (+o.courierPay || PAY), 0);
         return `<article class="ticket">
-          <div class="row"><b class="grow">${c.name || 'Кур’єр'}</b><span class="badge ${c.online ? 'green' : 'off'}">${c.online ? '🟢 На лінії' : 'Офлайн'}</span></div>
-          <div class="mut">Транспорт: <b>${c.transport || 'Вело'}</b> · Телефон: ${c.phone || '—'}</div>
+          <div class="row"><b class="grow">${esc(c.name || 'Кур’єр')}</b><span class="badge ${c.online ? 'green' : 'off'}">${c.online ? '🟢 На лінії' : 'Офлайн'}</span></div>
+          <div class="mut">Транспорт: <b>${esc(c.transport || 'Вело')}</b> · Телефон: ${esc(c.phone || '—')}</div>
           <div class="mut">Доставок всього: <b>${doneAll.length}</b> · Заробіток сьогодні: <b>${todayPay} ₴</b></div>
-          ${activeOrd ? `<div class="row"><span class="badge amber">Везе №${activeOrd.id || activeOrd.key}</span><button type="button" data-inspect="${activeOrd.key}">Відкрити замовлення</button></div>` : ''}
-          <div class="call-row">${c.phone ? `<a class="call-btn" href="${tel(c.phone)}">📞 Подзвонити кур’єру</a>` : ''}</div>
+          ${activeOrd ? `<div class="row"><span class="badge amber">Везе №${esc(activeOrd.id || activeOrd.key)}</span><button type="button" data-inspect="${esc(activeOrd.key)}">Відкрити замовлення</button></div>` : ''}
+          <div class="call-row">${c.phone ? `<a class="call-btn" href="${esc(tel(c.phone))}">📞 Подзвонити кур’єру</a>` : ''}</div>
         </article>`;
       }).join('') || '<p class="mut">Кур’єрів ще немає в базі.</p>'}</div>`;
   } else if (tab === 'users') {
@@ -332,20 +337,20 @@ function renderMain() {
     const list = Object.values(users).filter((u) => u && u.phone && (!q || [u.name, u.phone, u.email].join(' ').toLowerCase().includes(q)))
       .sort((a, b) => (b.lastLoginAt || b.createdAt || 0) - (a.lastLoginAt || a.createdAt || 0));
     main.innerHTML = `
-      <div class="toolbar"><div class="search-box"><input id="q-users" type="search" placeholder="🔍 Пошук клієнта за номером +380 або ім’ям…" value="${clean(userQuery)}"></div></div>
+      <div class="toolbar"><div class="search-box"><input id="q-users" type="search" placeholder="🔍 Пошук клієнта за номером +380 або ім’ям…" value="${esc(userQuery)}"></div></div>
       <h2>👤 Зареєстровані клієнти (${list.length})</h2>
       <div class="grid">${list.map((u) => {
-        const tail9 = String(u.phone).slice(-9);
+        const tail9 = String(u.phone).replace(/\D/g, '').slice(-9);
         const uOrders = orders.filter((o) => String(o.customer?.phone || '').replace(/\D/g, '').slice(-9) === tail9);
         const spent = uOrders.filter((o) => o.status !== 'cancelled').reduce((s, o) => s + (+o.total || 0), 0);
         return `<article class="ticket">
-          <div class="row"><b class="grow">${u.name || 'Клієнт'}</b><span class="badge green">✨ ${+u.bonusBalance || 0} балів</span></div>
-          <div class="mut">📱 +${u.phone}${u.email ? ' · ' + u.email : ''}</div>
+          <div class="row"><b class="grow">${esc(u.name || 'Клієнт')}</b><span class="badge green">✨ ${+u.bonusBalance || 0} балів</span></div>
+          <div class="mut">📱 +${esc(String(u.phone).replace(/^\+/, ''))}${u.email ? ' · ' + esc(u.email) : ''}</div>
           <div class="mut">Замовлень: <b>${uOrders.length}</b> (на ${spent} ₴) · Гра сьогодні: <b>${+u.ptsToday || 0}/20 балів</b>${Array.isArray(u.rewards) && u.rewards.length ? ' · Акцій: <b>' + u.rewards.length + '</b>' : ''}</div>
-          <div class="mut">Реєстрація: ${stamp(u.createdAt)} · Останній вхід: ${stamp(u.lastLoginAt)}</div>
+          <div class="mut">Реєстрація: ${esc(stamp(u.createdAt))} · Останній вхід: ${esc(stamp(u.lastLoginAt))}</div>
           <div class="call-row">
-            <a class="call-btn" href="${tel('+' + u.phone)}">📞 Подзвонити клієнту</a>
-            ${uOrders.length ? `<button type="button" class="alt" data-find-phone="${tail9}">📦 Замовлення клієнта</button>` : ''}
+            <a class="call-btn" href="${esc(tel('+' + String(u.phone).replace(/^\+/, '')))}">📞 Подзвонити клієнту</a>
+            ${uOrders.length ? `<button type="button" class="alt" data-find-phone="${esc(tail9)}">📦 Замовлення клієнта</button>` : ''}
           </div>
         </article>`;
       }).join('') || '<p class="mut">Зареєстрованих клієнтів у /users ще немає.</p>'}</div>`;
@@ -635,9 +640,11 @@ document.addEventListener('click', async (e) => {
 
   const tv = e.target.closest('[data-toggle-venue]');
   if (tv) {
+    const vid = tv.dataset.toggleVenue;
+    if (!safeKey(vid)) return toast('Невірний ID закладу');
     tv.disabled = true;
     await run(async () => {
-      await req('/venues/' + tv.dataset.toggleVenue, 'PATCH', { work: tv.dataset.work });
+      await req('/venues/' + vid, 'PATCH', { work: tv.dataset.work === 'open' ? 'open' : 'closed' });
       toast('Статус закладу оновлено ✓');
     });
     await refreshAll();
@@ -689,11 +696,11 @@ async function openSettingsModal() {
     <form class="ticket stack" id="cfg-sms" style="box-shadow:none">
       <b>📲 Безкоштовна реєстрація (Telegram / Google / SMS)</b>
       <span class="mut">Google Sign-In уже працює безкоштовно. Щоб увімкнути безкоштовне підтвердження +380 у Telegram — вкажіть @username вашого бота (воркер у sms-worker/telegram-otp-worker.js).</span>
-      <label>Telegram-бот для +380 (без @, 0 ₴ назавжди)<input name="telegramBotUsername" value="${clean(auth.telegramBotUsername || '')}" placeholder="ChillGoAuthBot"></label>
-      <label>TurboSMS / SMSClub Webhook URL (опційно)<input name="smsWebhookUrl" value="${clean(auth.smsWebhookUrl || '')}" placeholder="https://chillgo-sms....workers.dev"></label>
-      <label>Firebase Web apiKey (за потреби змінити)<input name="apiKey" value="${clean(auth.apiKey || '')}" placeholder="AIzaSy..."></label>
-      <label>Firebase authDomain<input name="authDomain" value="${clean(auth.authDomain || 'spring-discipline-2tpdm.firebaseapp.com')}"></label>
-      <label>Firebase appId<input name="appId" value="${clean(auth.appId || '')}" placeholder="1:...:web:..."></label>
+      <label>Telegram-бот для +380 (без @, 0 ₴ назавжди)<input name="telegramBotUsername" value="${esc(auth.telegramBotUsername || '')}" placeholder="ChillGoAuthBot"></label>
+      <label>TurboSMS / SMSClub Webhook URL (опційно)<input name="smsWebhookUrl" value="${esc(auth.smsWebhookUrl || '')}" placeholder="https://chillgo-sms....workers.dev"></label>
+      <label>Firebase Web apiKey (за потреби змінити)<input name="apiKey" value="${esc(auth.apiKey || '')}" placeholder="AIzaSy..."></label>
+      <label>Firebase authDomain<input name="authDomain" value="${esc(auth.authDomain || 'spring-discipline-2tpdm.firebaseapp.com')}"></label>
+      <label>Firebase appId<input name="appId" value="${esc(auth.appId || '')}" placeholder="1:...:web:..."></label>
       <label class="row" style="gap:8px;cursor:pointer"><input type="checkbox" name="phoneAuthEnabled" ${auth.phoneAuthEnabled ? 'checked' : ''} style="width:auto"><span>Увімкнути Firebase Phone SMS (лише після Blaze)</span></label>
       <button class="pri">Зберегти налаштування входу</button>
     </form>
@@ -701,7 +708,7 @@ async function openSettingsModal() {
     <div class="ticket stack" style="box-shadow:none">
       <b>🎟️ Активні промокоди</b>
       <div class="stack" style="gap:6px">${Object.entries(promos).map(([code, pct]) =>
-        `<div class="row"><span class="badge green">${clean(code)} · −${+pct}%</span><span class="grow"></span><button type="button" class="danger" style="padding:5px 10px;font-size:12px" data-del-promo="${clean(code)}">Видалити</button></div>`
+        `<div class="row"><span class="badge green">${esc(code)} · −${+pct}%</span><span class="grow"></span><button type="button" class="danger" style="padding:5px 10px;font-size:12px" data-del-promo="${esc(code)}">Видалити</button></div>`
       ).join('')}</div>
       <form class="row" id="cfg-promo">
         <input name="code" class="grow" placeholder="Новий код (напр. RIVNE15)" maxlength="24" style="text-transform:uppercase;width:auto" required>
@@ -712,9 +719,9 @@ async function openSettingsModal() {
 
     <form class="ticket stack" id="cfg-pay" style="box-shadow:none">
       <b>🏦 Реквізити оплати (QR НБУ)</b>
-      <label>Отримувач (ПІБ / ФОП)<input name="name" value="${clean(pay.name || '')}" required></label>
-      <label>IBAN<input name="iban" value="${clean(pay.iban || '')}" required></label>
-      <label>ІПН / ЄДРПОУ<input name="tax" value="${clean(pay.tax || '')}" required></label>
+      <label>Отримувач (ПІБ / ФОП)<input name="name" value="${esc(pay.name || '')}" required></label>
+      <label>IBAN<input name="iban" value="${esc(pay.iban || '')}" required></label>
+      <label>ІПН / ЄДРПОУ<input name="tax" value="${esc(pay.tax || '')}" required></label>
       <button class="pri">Зберегти реквізити</button>
     </form>
   </div>`;
@@ -722,10 +729,12 @@ async function openSettingsModal() {
   $('#cfg-sms').onsubmit = async (e) => {
     e.preventDefault();
     const f = e.target.elements;
+    const webhook = f.smsWebhookUrl.value.trim();
+    if (webhook && !/^https:\/\//.test(webhook)) return toast('Webhook URL має починатися з https://');
     await run(async () => {
       await req('/config/auth', 'PUT', {
-        telegramBotUsername: f.telegramBotUsername.value.trim().replace(/^@+/, ''),
-        smsWebhookUrl: f.smsWebhookUrl.value.trim(),
+        telegramBotUsername: f.telegramBotUsername.value.trim().replace(/^@+/, '').replace(/[^A-Za-z0-9_]/g, ''),
+        smsWebhookUrl: webhook,
         apiKey: f.apiKey.value.trim(),
         authDomain: f.authDomain.value.trim(),
         appId: f.appId.value.trim(),

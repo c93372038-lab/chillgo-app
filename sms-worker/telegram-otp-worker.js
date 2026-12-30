@@ -50,29 +50,37 @@ async function fbReq(env, path, method = 'GET', body) {
   return r.json();
 }
 
+function safeEqual(a, b) {
+  const x = String(a || ''), y = String(b || '');
+  if (x.length !== y.length) return false;
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) diff |= x.charCodeAt(i) ^ y.charCodeAt(i);
+  return diff === 0;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
     /* Одноразове встановлення webhook: GET /setup?secret=... */
     if (request.method === 'GET' && url.pathname === '/setup') {
-      if (env.WEBHOOK_SECRET && url.searchParams.get('secret') !== env.WEBHOOK_SECRET) {
+      if (!env.WEBHOOK_SECRET || !safeEqual(url.searchParams.get('secret'), env.WEBHOOK_SECRET)) {
         return new Response('Forbidden', { status: 403 });
       }
       const webhookUrl = `${url.origin}/webhook`;
       const res = await tgCall(env, 'setWebhook', {
         url: webhookUrl,
-        secret_token: env.WEBHOOK_SECRET || undefined,
+        secret_token: env.WEBHOOK_SECRET,
         allowed_updates: ['message']
       });
-      return new Response(JSON.stringify({ webhookUrl, telegram: res }, null, 2), {
+      return new Response(JSON.stringify({ webhookUrl, ok: Boolean(res?.ok) }, null, 2), {
         headers: { 'Content-Type': 'application/json' }
       });
     }
 
     /* Обробка вхідних подій від Telegram */
     if (request.method === 'POST' && url.pathname === '/webhook') {
-      if (env.WEBHOOK_SECRET && request.headers.get('X-Telegram-Bot-Api-Secret-Token') !== env.WEBHOOK_SECRET) {
+      if (!env.WEBHOOK_SECRET || !safeEqual(request.headers.get('X-Telegram-Bot-Api-Secret-Token'), env.WEBHOOK_SECRET)) {
         return new Response('Unauthorized', { status: 401 });
       }
       const update = await request.json().catch(() => ({}));

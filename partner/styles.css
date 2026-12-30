@@ -1,9 +1,11 @@
-:root{--g:#00a86b;--gd:#007a4d;--ink:#10231c;--mut:#5d6f68;--line:#dce5e1;--bg:#f1f5f3;--red:#d63a3a}
+:root{--g:#00875a;--gd:#046c4e;--ink:#10231c;--mut:#4a5e57;--line:#d8e3de;--bg:#f2f6f4;--red:#c83232}
 *{box-sizing:border-box}
-body{margin:0;font:16px/1.45 Onest,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+html,body{overflow-x:clip}
+body{margin:0;font:16px/1.48 Onest,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
 h1,h2,h3,p{margin:0}
 input,select,textarea,button{font:inherit;color:inherit;border:1px solid var(--line);border-radius:10px;padding:12px;background:#fff;width:100%}
-button{cursor:pointer;font-weight:600;width:auto}
+button{cursor:pointer;font-weight:600;width:auto;min-height:42px;transition:transform .12s ease-out,background-color .14s ease,border-color .14s ease}
+button:active:not(:disabled){transform:scale(.97)}
 button:disabled{opacity:.5}
 :focus-visible{outline:3px solid var(--g);outline-offset:2px}
 label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
@@ -65,3 +67,4 @@ dialog::backdrop{background:#10231c99}
 .price-inline input{width:92px;padding:7px 10px;font-weight:700;font-size:15px}
 .price-inline span{font-weight:700;color:var(--mut)}
 .price-inline button{padding:7px 12px;font-size:13px;border-radius:10px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

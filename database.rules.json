@@ -4,13 +4,13 @@
     ".write": false,
     "config": {
       ".read": true,
-      ".write": true
+      ".write": false
     },
     "users": {
       "$phone": {
         ".read": "$phone.matches(/^380[0-9]{9}$/)",
         ".write": "newData.exists() && $phone.matches(/^380[0-9]{9}$/)",
-        ".validate": "newData.hasChildren(['phone', 'name']) && newData.child('phone').val() === $phone && newData.child('name').isString() && newData.child('name').val().length <= 60 && (!newData.child('bonusBalance').exists() || (newData.child('bonusBalance').isNumber() && newData.child('bonusBalance').val() >= 0 && newData.child('bonusBalance').val() <= 10000)) && (!newData.child('bonusToday').exists() || (newData.child('bonusToday').isNumber() && newData.child('bonusToday').val() >= 0 && newData.child('bonusToday').val() <= 5))"
+        ".validate": "newData.hasChildren(['phone', 'name']) && newData.child('phone').val() === $phone && newData.child('name').isString() && newData.child('name').val().length <= 60 && (!newData.child('bonusBalance').exists() || (newData.child('bonusBalance').isNumber() && newData.child('bonusBalance').val() >= 0 && newData.child('bonusBalance').val() <= 10000)) && (!newData.child('bonusToday').exists() || (newData.child('bonusToday').isNumber() && newData.child('bonusToday').val() >= 0 && newData.child('bonusToday').val() <= 5)) && (!newData.child('ptsToday').exists() || (newData.child('ptsToday').isNumber() && newData.child('ptsToday').val() >= 0 && newData.child('ptsToday').val() <= 20))"
       }
     },
     "uid_phones": {
@@ -28,43 +28,41 @@
       }
     },
     "tg_chats": {
-      "$chatId": {
-        ".read": "$chatId.matches(/^[0-9]{5,20}$/)",
-        ".write": "$chatId.matches(/^[0-9]{5,20}$/)"
-      }
+      ".read": false,
+      ".write": false
     },
     "venues": {
       ".read": true,
       "$venueId": {
-        ".write": "newData.exists() && newData.child('id').isString() && newData.child('name').isString() && newData.child('name').val().length <= 120",
+        ".write": "auth != null && newData.exists() && newData.child('id').isString() && newData.child('name').isString() && newData.child('name').val().length <= 120",
         ".validate": "newData.hasChildren(['id', 'name', 'address'])"
       }
     },
     "orders": {
-      ".read": true,
+      ".read": "auth != null",
       "$orderKey": {
         ".write": "newData.exists()",
-        ".validate": "newData.hasChildren(['venueId', 'status', 'total', 'customer']) && newData.child('total').isNumber() && newData.child('total').val() >= 0 && newData.child('total').val() <= 50000 && newData.child('status').isString() && newData.child('status').val().matches(/^(awaiting_payment|new|paid_new|cooking|ready_for_pickup|delivered|cancelled|rejected)$/)",
+        ".validate": "newData.hasChildren(['venueId', 'status', 'total', 'customer', 'items']) && newData.child('total').isNumber() && newData.child('total').val() >= 0 && newData.child('total').val() <= 50000 && (!newData.child('fee').exists() || (newData.child('fee').isNumber() && newData.child('fee').val() >= 0 && newData.child('fee').val() <= 500)) && (!newData.child('service').exists() || (newData.child('service').isNumber() && newData.child('service').val() >= 0 && newData.child('service').val() <= 10000)) && (!newData.child('discount').exists() || (newData.child('discount').isNumber() && newData.child('discount').val() >= 0 && newData.child('discount').val() <= 10000)) && (!newData.child('payment').exists() || newData.child('payment').val().matches(/^(cash|transfer)$/)) && newData.child('status').isString() && newData.child('status').val().matches(/^(awaiting_payment|new|paid_new|cooking|ready_for_pickup|delivered|cancelled|rejected)$/)",
         "chat": {
           "$msgId": {
             ".validate": "newData.hasChildren(['from', 'text', 'at']) && newData.child('from').val().matches(/^(customer|courier)$/) && newData.child('text').isString() && newData.child('text').val().length <= 500 && newData.child('at').isNumber()"
           }
         },
         "courierLocation": {
-          ".write": true,
+          ".write": "auth != null",
           ".validate": "!newData.exists() || (newData.child('lat').isNumber() && newData.child('lng').isNumber() && newData.child('lat').val() >= 50.4 && newData.child('lat').val() <= 50.8 && newData.child('lng').val() >= 26.0 && newData.child('lng').val() <= 26.5)"
         }
       }
     },
     "couriers": {
-      ".read": true,
+      ".read": "auth != null",
       "$courierId": {
-        ".write": "newData.exists() && $courierId.matches(/^c[0-9]{9,15}$/)",
+        ".write": "auth != null && newData.exists() && $courierId.matches(/^c[0-9]{9,15}$/)",
         ".validate": "newData.hasChildren(['id', 'name', 'phone']) && newData.child('name').isString() && newData.child('name').val().length <= 80"
       }
     },
     "support_tickets": {
-      ".read": true,
+      ".read": "auth != null",
       "$ticketId": {
         ".write": "newData.exists() && $ticketId.matches(/^(order|general|courier)_[A-Za-z0-9_-]+$/)",
         ".validate": "newData.hasChildren(['ticketId', 'status', 'userPhone']) && newData.child('status').val().matches(/^(open|closed)$/)",

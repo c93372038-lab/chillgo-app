@@ -555,11 +555,11 @@
     q.addData(link); q.make();
     return '<div class="scroll pay"><button class="icon-btn" data-act="goHome" aria-label="Назад">' + icon('left') + '</button><h2>Оплата замовлення №' + esc(o.id) + '</h2>' +
       '<h1>До сплати: ' + Number(o.total).toFixed(2) + ' ₴</h1><div class="pay-qr">' + q.createSvgTag({ cellSize: 4, margin: 16, scalable: true }) + '</div>' +
-      '<p>Відскануйте QR у банківському додатку або скористайтеся кнопкою. Перевірте отримувача й суму перед оплатою.</p>' +
-      '<a class="btn btn-block btn-green" href="' + link + '" target="_blank" rel="noopener">Відкрити в додатку банку (Monobank / Приват24 / інші)</a>' +
-      '<button class="btn btn-block" data-act="shareLink" data-id="' + link + '">Поділитися або скопіювати посилання</button>' +
-      '<button class="btn btn-block btn-green" data-act="paid" data-id="' + o.id + '">Я оплатив замовлення ✓</button>' +
-      '<button class="btn btn-block btn-red-soft" data-act="cancel" data-id="' + o.id + '">Скасувати замовлення</button></div>';
+      '<p>Відскануйте QR у банківському додатку або скористайтеся кнопкою. Перевірте отримувача й суму перед оплатою. <b>Відкриття посилання саме по собі не підтверджує оплату</b> — після переказу натисніть кнопку нижче, і модератор перевірить надходження.</p>' +
+      '<a class="btn btn-block btn-green" href="' + esc(link) + '" target="_blank" rel="noopener">Відкрити в додатку банку (Monobank / Приват24 / інші)</a>' +
+      '<button class="btn btn-block" data-act="shareLink" data-id="' + esc(link) + '">Поділитися або скопіювати посилання</button>' +
+      '<button class="btn btn-block btn-green" data-act="paid" data-id="' + esc(o.id) + '">Я переказав кошти — надіслати на перевірку ✓</button>' +
+      '<button class="btn btn-block btn-red-soft" data-act="cancel" data-id="' + esc(o.id) + '">Скасувати замовлення</button></div>';
   }
 
   /* Кур’єр замовлення: для хмарних замовлень дані з Firebase, інакше з локального списку */
@@ -634,6 +634,7 @@
 
   /* Чат з кур’єром через /orders/{key}/chat: той самий формат, що в courier_app */
   function openCourierChat(key) {
+    if (!/^[\w-]+$/.test(String(key || ''))) { UI.toast('Невірний ключ замовлення', 'err'); return; }
     openChat = key;
     // дозвіл на сповіщення питаємо у відповідь на дотик, якщо ще не вирішено
     if (window.Notification?.permission === 'default') Promise.resolve(Notification.requestPermission()).catch(() => {});
@@ -913,7 +914,7 @@
     }
     const d = v.menu.find((x) => x.id === id);
     if (!d || (delta > 0 && (!d.stock || v.work !== 'open'))) return;
-    const q = Math.max(0, (ui.cart.items[id] || 0) + delta);
+    const q = Math.min(99, Math.max(0, (ui.cart.items[id] || 0) + Math.round(Number(delta) || 0)));
     if (q) ui.cart.items[id] = q; else delete ui.cart.items[id];
     if (!Object.keys(ui.cart.items).length) ui.cart.venueId = null;
     saveCart(); draw();
@@ -1095,31 +1096,32 @@
     rate(el) { openRating(el.dataset.id); },
     sync() {
       const d = document.createElement('div'); d.className = 'fx-modal';
-      d.innerHTML = '<div><h2>Синхр. Firebase ⚡</h2><p class="muted small">Адреса Realtime Database. Порожнє поле: лише цей пристрій.</p><input class="input" placeholder="https://…firebasedatabase.app" value="' + esc(Store.getCloudUrl() || '') + '"><button class="btn btn-green btn-block" data-k="save">Зберегти</button><button class="btn btn-block" data-k="no">Скасувати</button></div>';
-      d.onclick = (e) => { const k = e.target.dataset.k; if (e.target === d || k === 'no') d.remove(); else if (k === 'save') { Store.setCloudUrl(d.querySelector('input').value.trim()); d.remove(); UI.toast('Збережено', 'ok'); } };
+      d.innerHTML = '<div><h2>Синхр. Firebase ⚡</h2><p class="muted small">Адреса Realtime Database (https://…). Порожнє поле: лише цей пристрій.</p><input class="input" placeholder="https://…firebasedatabase.app" value="' + esc(Store.getCloudUrl() || '') + '"><button class="btn btn-green btn-block" data-k="save">Зберегти</button><button class="btn btn-block" data-k="no">Скасувати</button></div>';
+      d.onclick = (e) => {
+        const k = e.target.dataset.k;
+        if (e.target === d || k === 'no') d.remove();
+        else if (k === 'save') {
+          const val = d.querySelector('input').value.trim();
+          if (val && !/^https:\/\/[a-z0-9.-]+\.(firebaseio\.com|firebasedatabase\.app)\/?$/i.test(val)) {
+            UI.toast('Дозволені лише https:// посилання Firebase', 'err');
+            return;
+          }
+          Store.setCloudUrl(val); d.remove(); UI.toast('Збережено', 'ok');
+        }
+      };
       document.querySelector('.phone').appendChild(d);
     },
     sendCode() {
-      const ph = document.getElementById('ph');
-      if (ph) ui.phone = ph.value.replace(/\D/g, '').slice(-9);
-      if (ui.phone.length < 9) { UI.toast('Введіть 9 цифр номера', 'err'); return; }
-      ui.sentCode = String(Math.floor(1000 + Math.random() * 9000));
-      ui.step = 'code'; draw();
-      showSms();
-      const o = document.getElementById('otp'); if (o) o.focus();
+      UI.toast('Для входу підтвердіть номер +380 через @ChillGoAuthBot', 'err');
     },
     backPhone() { ui.step = 'phone'; draw(); },
     verify() {
-      const val = (document.getElementById('otp') || {}).value;
-      if (!/^\d{4}$/.test(val || '')) { UI.toast('Невірний код. Спробуйте ще раз', 'err'); return; }
-      ui.session = { phone: '380' + ui.phone, name: 'Андрій', email: 'andriy@chillgo.ua', emailVerified: false };
-      lsSet(SESSION_KEY, ui.session);
-      const sms = document.getElementById('sms'); if (sms) sms.remove();
-      ui.screen = 'home'; ui.tab = 'home'; draw(); UI.toast('Вітаємо у ChillGo!', 'ok');
+      UI.toast('Для входу підтвердіть номер +380 через @ChillGoAuthBot', 'err');
     },
     logout() {
       try { if (window.firebase && window.firebase.auth) window.firebase.auth().signOut().catch(() => {}); } catch (e) {}
-      ui.session = null; lsSet(SESSION_KEY, null); ui.step = 'phone'; ui.screen = 'auth'; draw();
+      try { localStorage.removeItem('cg_support_me'); localStorage.removeItem('cg_support_state'); } catch (e) {}
+      ui.session = null; ui.promo = false; ui.rewardId = null; lsSet(SESSION_KEY, null); ui.step = 'phone'; ui.screen = 'auth'; draw();
     },
     cat(el) { ui.cat = el.dataset.id; draw(); },
     clearQ() { ui.q = ''; draw(); },

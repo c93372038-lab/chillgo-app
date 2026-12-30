@@ -1,5 +1,5 @@
 /* Спочатку свіжа мережа (no-cache), кеш лише офлайн. */
-const CACHE = 'cgp-v3';
+const CACHE = 'cgp-v4';
 const SHELL = ['./', './index.html'];
 self.addEventListener('install', (e) => {
   self.skipWaiting();

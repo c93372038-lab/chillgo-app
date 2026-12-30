@@ -89,11 +89,14 @@
   /* ---------- Ресурси ---------- */
   const FOOD_KEYS = ['burger', 'burger_fries', 'pizza', 'pizza2', 'dragon', 'sushi', 'poke', 'ramen', 'croissant', 'coffee', 'iced_coffee', 'hero'];
   function foodImg(key) {
-    if (/^data:image\//.test(key)) return key;
-    if (!key) return foodImg('hero');
-    if (key.indexOf('data:') === 0 || key.indexOf('http') === 0) return key;
-    if (A && A.food && A.food[key]) return A.food[key];
-    return 'assets/food/' + key + '.jpg';
+    if (!key || typeof key !== 'string') return 'assets/food/hero.jpg';
+    if (/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(key)) return key;
+    if (/^https:\/\//.test(key)) return key;
+    if (/^[a-z0-9_]+$/.test(key)) {
+      if (A && A.food && A.food[key]) return A.food[key];
+      return 'assets/food/' + key + '.jpg';
+    }
+    return 'assets/food/hero.jpg';
   }
   function mapUrl(k) {
     if (A && A.maps && A.maps[k]) return A.maps[k];
@@ -955,7 +958,13 @@
   const PAY = { name: 'Заброцький Дмитро Олександрович', iban: 'UA723220010000026206339425832', tax: '4006409639' };
   function nbuLink(state, amount, orderId) {
     const p = (state && state.pay) || PAY;
-    const text = ['BCD', '002', '1', 'UCT', '', p.name, p.iban, 'UAH' + Number(amount).toFixed(2), p.tax, '', '', 'Оплата замовлення №' + orderId].join('\n');
+    const flat = (v, max) => String(v || '').replace(/[\r\n]+/g, ' ').trim().slice(0, max);
+    const num = Number(amount);
+    const safeAmt = Number.isFinite(num) && num >= 0 && num <= 50000 ? num.toFixed(2) : '0.00';
+    const safeIban = String(p.iban || PAY.iban).replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 34);
+    const safeTax = String(p.tax || PAY.tax).replace(/\D/g, '').slice(0, 12);
+    const safeId = String(orderId || '').replace(/[^\w-]/g, '').slice(0, 32);
+    const text = ['BCD', '002', '1', 'UCT', '', flat(p.name || PAY.name, 70), safeIban, 'UAH' + safeAmt, safeTax, '', '', 'Оплата замовлення №' + safeId].join('\n');
     const bin = Array.from(new TextEncoder().encode(text), (b) => String.fromCharCode(b)).join('');
     return 'https://bank.gov.ua/qr/' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }

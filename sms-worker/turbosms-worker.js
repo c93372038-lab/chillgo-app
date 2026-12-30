@@ -31,19 +31,30 @@ async function generateCode(phone, bucket, secret) {
   return String(num);
 }
 
+function safeEqual(a, b) {
+  const x = String(a || ''), y = String(b || '');
+  if (x.length !== y.length) return false;
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) diff |= x.charCodeAt(i) ^ y.charCodeAt(i);
+  return diff === 0;
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
     if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405, headers: CORS });
 
     try {
+      if (!env.OTP_SECRET || env.OTP_SECRET.length < 16 || !env.TURBOSMS_TOKEN) {
+        return Response.json({ ok: false, error: 'SMS gateway is not configured' }, { status: 503, headers: CORS });
+      }
       const { action, phone, code } = await request.json();
       const digits = String(phone || '').replace(/\D/g, '');
       if (!/^380\d{9}$/.test(digits)) {
         return Response.json({ ok: false, error: 'Невірний номер (+380...)' }, { status: 400, headers: CORS });
       }
 
-      const secret = env.OTP_SECRET || 'change-me-in-cloudflare-secrets';
+      const secret = env.OTP_SECRET;
       /* 5-хвилинне вікно дії коду без потреби у зовнішній БД */
       const bucket = Math.floor(Date.now() / 300000);
 
@@ -63,22 +74,22 @@ export default {
             }
           })
         });
-        const data = await res.json();
-        if (!res.ok) return Response.json({ ok: false, data }, { status: 502, headers: CORS });
+        if (!res.ok) return Response.json({ ok: false, error: 'SMS provider error' }, { status: 502, headers: CORS });
         return Response.json({ ok: true }, { headers: CORS });
       }
 
       if (action === 'verify') {
         const cleanCode = String(code || '').trim();
+        if (!/^\d{4}$/.test(cleanCode)) return Response.json({ ok: false }, { status: 401, headers: CORS });
         const cur = await generateCode(digits, bucket, secret);
         const prev = await generateCode(digits, bucket - 1, secret);
-        const ok = cleanCode === cur || cleanCode === prev;
+        const ok = safeEqual(cleanCode, cur) || safeEqual(cleanCode, prev);
         return Response.json({ ok }, { status: ok ? 200 : 401, headers: CORS });
       }
 
       return Response.json({ ok: false, error: 'Unknown action' }, { status: 400, headers: CORS });
-    } catch (e) {
-      return Response.json({ ok: false, error: e.message }, { status: 500, headers: CORS });
+    } catch {
+      return Response.json({ ok: false, error: 'Request failed' }, { status: 400, headers: CORS });
     }
   }
 };

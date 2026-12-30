@@ -28,16 +28,20 @@ async function tx(path, fn) {
   return false;
 }
 /* Базу може змінити будь-хто: очищаємо все прочитане перед вставкою в HTML */
+const SAFE_PHOTO = /^([a-z0-9_]+|data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+)$/;
+function esc(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
 function clean(v, k) {
   if (typeof v === 'string') {
-    if (k === 'photo') return /^([a-z0-9_]+|data:image\/jpeg;base64,[A-Za-z0-9+/=]+)$/.test(v) ? v : 'hero';
-    return v.replace(/[<>]/g, '').replace(/"/g, '”').replace(/'/g, '’');
+    if (k === 'photo') return SAFE_PHOTO.test(v) ? v : 'hero';
+    return v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F<>]/g, '').replace(/"/g, '”').replace(/'/g, '’');
   }
   if (Array.isArray(v)) return v.filter((x) => x != null).map((x) => clean(x));
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([a, b]) => [a, clean(b, a)]));
   return v;
 }
-const safeKey = (k) => /^[\w-]+$/.test(k);
+const safeKey = (k) => /^[\w-]+$/.test(String(k || ''));
 const list = (v) => Object.values(v || {});
 const uid = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const digits = (s) => String(s || '').replace(/\D/g, '');
@@ -59,12 +63,14 @@ function compress(file, maxSide = 720, quality = 0.78) {
     img.src = url;
   });
 }
-const coverUrl = (p) => String(p || '').startsWith('data:') ? p : '../client/assets/food/' + (ICONS[p] ? p : 'hero') + '.jpg';
-const thumb = (p) => String(p || '').startsWith('data:')
+const coverUrl = (p) => (typeof p === 'string' && /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p))
+  ? p
+  : '../client/assets/food/' + (ICONS[p] ? p : 'hero') + '.jpg';
+const thumb = (p) => (typeof p === 'string' && /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p))
   ? `<img class="thumb" src="${p}" alt="">`
-  : `<img class="thumb" src="../client/assets/food/${ICONS[p] ? p : 'hero'}.jpg" alt="" onerror="this.outerHTML='<span class=thumb>${ICONS[p] || '🍽️'}</span>'">`;
-const field = (label, name, value = '', attrs = '') => `<label>${label}<input name="${name}" value="${value}" ${attrs}></label>`;
-const options = (items, chosen) => items.map(([v, t]) => `<option value="${v}" ${v === chosen ? 'selected' : ''}>${t}</option>`).join('');
+  : `<img class="thumb" src="../client/assets/food/${ICONS[p] ? p : 'hero'}.jpg" alt="">`;
+const field = (label, name, value = '', attrs = '') => `<label>${esc(label)}<input name="${esc(name)}" value="${esc(value)}" ${attrs}></label>`;
+const options = (items, chosen) => items.map(([v, t]) => `<option value="${esc(v)}" ${v === chosen ? 'selected' : ''}>${esc(t)}</option>`).join('');
 
 /* ---------- Вхід і реєстрація ---------- */
 function renderAuth() {
@@ -329,9 +335,11 @@ document.addEventListener('submit', async (e) => {
     if (f.dataset.form === 'cat') await addCat(val('title'));
     if (f.dataset.form === 'dish') {
       const id = f.dataset.id, file = f.elements.file.files[0];
+      const price = Math.round(Number(val('price') || 0));
+      if (!Number.isFinite(price) || price < 1 || price > 99999) return toast('Вкажіть ціну від 1 до 99 999 ₴');
       const photo = file ? await compress(file, 720, 0.78) : val('icon');
-      const d = { name: val('name'), cat: val('newcat') || val('cat'), price: +val('price'), weight: val('weight'), desc: val('desc') };
-      if (photo) d.photo = photo;
+      const d = { name: val('name'), cat: val('newcat') || val('cat'), price, weight: val('weight'), desc: val('desc') };
+      if (photo && SAFE_PHOTO.test(photo)) d.photo = photo;
       if (await changeMenu((m) => {
         if (id) m.menu = m.menu.map((x) => x.id === id ? { ...x, ...d } : x); else m.menu.push({ id: uid('d'), stock: true, ...d });
         if (!m.menuCats.includes(d.cat)) m.menuCats.push(d.cat);
@@ -370,7 +378,7 @@ document.addEventListener('click', async (e) => {
   if (act === 'saveprice') {
     const inp = document.querySelector(`[data-price-in="${id}"]`);
     const nextPrice = Math.round(Number(inp?.value || 0));
-    if (!nextPrice || nextPrice < 1) return toast('Вкажіть коректну ціну');
+    if (!Number.isFinite(nextPrice) || nextPrice < 1 || nextPrice > 99999) return toast('Вкажіть ціну від 1 до 99 999 ₴');
     if (await changeMenu((m) => { m.menu.forEach((x) => { if (x.id === id) x.price = nextPrice; }); })) {
       toast('Ціну оновлено: ' + nextPrice + ' ₴ ✓');
     }

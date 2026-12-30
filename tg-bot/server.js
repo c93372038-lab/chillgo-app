@@ -1,6 +1,7 @@
 /* Zero-dependency Node.js 22 webhook server for ChillGo Telegram +380 verification.
    Deploy to Google Cloud Run (--set-secrets=TELEGRAM_BOT_TOKEN=...) or any Node 22 host.
    NEVER commit BOT_TOKEN or WEBHOOK_SECRET to git. */
+import crypto from 'node:crypto';
 import http from 'node:http';
 
 const PORT = Number(process.env.PORT || 8080);
@@ -150,7 +151,9 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'POST' && url.pathname === '/webhook') {
-    if (WEBHOOK_SECRET && req.headers['x-telegram-bot-api-secret-token'] !== WEBHOOK_SECRET) {
+    const provided = Buffer.from(String(req.headers['x-telegram-bot-api-secret-token'] || ''));
+    const expected = Buffer.from(WEBHOOK_SECRET);
+    if (!WEBHOOK_SECRET || provided.length !== expected.length || !crypto.timingSafeEqual(provided, expected)) {
       res.writeHead(401, { 'Content-Type': 'text/plain' });
       res.end('Unauthorized');
       return;

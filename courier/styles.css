@@ -1,10 +1,10 @@
-:root{--g:#00a86b;--gd:#008253;--ink:#10231c;--mut:#60716a;--line:#e3eae7;--bg:#f3f6f5;--red:#e03e3e;--amber:#f59e0b;--card:#fff}
+:root{--g:#00875a;--gd:#046c4e;--ink:#10231c;--mut:#4a5e57;--line:#dde6e2;--bg:#f2f6f4;--red:#c83232;--amber:#d97706;--card:#fff}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;font:15px/1.45 Onest,system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);overflow-x:hidden}
+html,body{margin:0;height:100%;font:15px/1.48 Onest,system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);overflow-x:clip}
 h1,h2,h3,p{margin:0}
 input,select,textarea,button{font:inherit;color:inherit;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:#fff;width:100%}
-button{cursor:pointer;font-weight:700;width:auto;transition:transform .14s cubic-bezier(.34,1.56,.64,1),background .14s,box-shadow .14s}
-button:active:not(:disabled){transform:scale(.95)}
+button{cursor:pointer;font-weight:700;width:auto;transition:transform .12s ease-out,background-color .14s ease,box-shadow .14s ease}
+button:active:not(:disabled){transform:scale(.97)}
 button:disabled{opacity:.55;cursor:not-allowed}
 label{display:grid;gap:5px;font-size:13px;font-weight:600;color:var(--mut)}
 label input,label select{color:var(--ink);font-size:15px;font-weight:600}

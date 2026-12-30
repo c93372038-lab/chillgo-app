@@ -1,6 +1,8 @@
 (function () {
   const DB = 'https://chill-go-4efcf-default-rtdb.firebaseio.com';
+  const safePath = (p) => typeof p === 'string' && p.startsWith('/') && !/\.\.|[?#\\]/.test(p);
   async function req(path, method, body) {
+    if (!safePath(path)) throw new Error('Invalid DB path');
     const r = await fetch(DB + path + '.json', { method: method || 'GET', cache: 'no-store', body: body === undefined ? undefined : JSON.stringify(body) });
     if (!r.ok) throw new Error('Firebase ' + r.status);
     return r.json();
@@ -9,7 +11,7 @@
   function clean(v, k) {
     if (typeof v === 'string') {
       if (k === 'photo') return /^([a-z0-9_]+|data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+)$/.test(v) ? v : 'hero';
-      return v.replace(/[<>]/g, '').replace(/"/g, '”').replace(/'/g, '’');
+      return v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F<>]/g, '').replace(/"/g, '”').replace(/'/g, '’');
     }
     if (Array.isArray(v)) return v.filter((x) => x != null).map((x) => clean(x));
     if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([a, b]) => [a, clean(b, a)]));

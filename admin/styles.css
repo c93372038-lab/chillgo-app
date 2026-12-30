@@ -1,9 +1,10 @@
-:root{--g:#00a86b;--gd:#007a4d;--ink:#10231c;--mut:#5d6f68;--line:#dce5e1;--bg:#f2f6f4;--red:#d63a3a;--amber:#d97706;--blue:#2563eb}
+:root{--g:#00875a;--gd:#046c4e;--ink:#10231c;--mut:#4a5e57;--line:#d8e3de;--bg:#f2f6f4;--red:#c83232;--amber:#b45309;--blue:#1d4ed8}
 *{box-sizing:border-box}
-body{margin:0;font:15px/1.45 Onest,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+html,body{overflow-x:clip}
+body{margin:0;font:15px/1.48 Onest,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
 h1,h2,h3,p{margin:0}
 input,select,textarea,button{font:inherit;color:inherit;border:1px solid var(--line);border-radius:12px;padding:11px 13px;background:#fff;width:100%}
-button{cursor:pointer;font-weight:600;width:auto;transition:transform .12s,background .12s}
+button{cursor:pointer;font-weight:600;width:auto;min-height:40px;transition:transform .12s ease-out,background-color .14s ease,border-color .14s ease}
 button:active:not(:disabled){transform:scale(.97)}
 button:disabled{opacity:.5;cursor:not-allowed}
 :focus-visible{outline:3px solid var(--g);outline-offset:2px}
@@ -107,3 +108,4 @@ dialog#order-modal::backdrop{background:rgba(10,25,20,.62);backdrop-filter:blur(
   #t-back{display:none}
   nav#tabs{max-width:760px;left:50%;transform:translateX(-50%);bottom:12px;border-radius:18px;border:1px solid var(--line);padding:6px}
 }
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

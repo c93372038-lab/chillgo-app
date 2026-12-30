@@ -78,6 +78,7 @@
             continue;
           }
 
+          if (o.cloudKey && !/^[\w-]+$/.test(String(o.cloudKey))) continue;
           const path = '/orders/' + o.cloudKey, r = await C.req(path);
           if (!r) continue;
 

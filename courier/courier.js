@@ -58,8 +58,13 @@ async function tx(path, fn) {
   }
   return false;
 }
+function esc(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+const safeKey = (k) => /^[\w-]+$/.test(String(k || ''));
 function clean(v) {
-  if (typeof v === 'string') return v.replace(/[<>]/g, '').replace(/"/g, '”').replace(/'/g, '’');
+  if (typeof v === 'string') return v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F<>]/g, '').replace(/"/g, '”').replace(/'/g, '’');
+  if (Array.isArray(v)) return v.map(clean);
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, clean(x)]));
   return v;
 }
@@ -512,7 +517,7 @@ function renderModal() {
     const chips = ['Заклад затримує замовлення', 'Клієнт не відповідає', 'Проблема з адресою', 'Поломка транспорту', 'Питання по виплаті'];
     body = `<div class="sup-wrap">
       <div class="sup-msgs" id="csup-msgs" aria-live="polite">
-        ${msgs.length ? msgs.map((m) => `<p class="${m.sender === 'user' ? 'mine' : ''}"><b>${m.sender === 'user' ? 'Ви' : '🛡️ Модератор ChillGo'}</b>${clean(m.text)}<small>${m.timestamp ? new Date(m.timestamp).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' }) : ''}</small></p>`).join('')
+        ${msgs.length ? msgs.map((m) => `<p class="${m.sender === 'user' ? 'mine' : ''}"><b>${m.sender === 'user' ? 'Ви' : '🛡️ Модератор ChillGo'}</b>${esc(clean(m.text))}<small>${m.timestamp ? new Date(m.timestamp).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' }) : ''}</small></p>`).join('')
           : '<p><b>🛡️ Підтримка кур’єрів ChillGo</b>Напишіть ваше питання або оберіть швидку тему нижче — модератор відповість прямо тут.</p>'}
       </div>
       <div class="sup-chips">${chips.map((c) => `<button type="button" data-sup-chip="${c}">${c}</button>`).join('')}</div>
@@ -560,7 +565,7 @@ async function pollSupport() {
       if (box) {
         const msgs = Object.values(supTicket?.messages || {}).filter(Boolean).sort((a, b) => a.timestamp - b.timestamp);
         box.innerHTML = msgs.length
-          ? msgs.map((m) => `<p class="${m.sender === 'user' ? 'mine' : ''}"><b>${m.sender === 'user' ? 'Ви' : '🛡️ Модератор ChillGo'}</b>${clean(m.text)}<small>${m.timestamp ? new Date(m.timestamp).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' }) : ''}</small></p>`).join('')
+          ? msgs.map((m) => `<p class="${m.sender === 'user' ? 'mine' : ''}"><b>${m.sender === 'user' ? 'Ви' : '🛡️ Модератор ChillGo'}</b>${esc(clean(m.text))}<small>${m.timestamp ? new Date(m.timestamp).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' }) : ''}</small></p>`).join('')
           : '<p><b>🛡️ Підтримка кур’єрів ChillGo</b>Напишіть ваше питання — модератор відповість прямо тут.</p>';
         box.scrollTop = box.scrollHeight;
       }
@@ -649,7 +654,10 @@ function navUrl(address, point, mode) {
 
 function sendLocation() {
   const o = current();
-  if (pos && o) req('/orders/' + o.key + '/courierLocation', 'PUT', { lat: pos[0], lng: pos[1], updatedAt: Date.now() }).catch(() => {});
+  if (!pos || !o || !safeKey(o.key)) return;
+  const lat = Number(pos[0]), lng = Number(pos[1]);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < 50.4 || lat > 50.8 || lng < 26.0 || lng > 26.5) return;
+  req('/orders/' + o.key + '/courierLocation', 'PUT', { lat, lng, updatedAt: Date.now() }).catch(() => {});
 }
 
 function start() {

@@ -514,13 +514,14 @@
   }
 
   function escalateToModerator(prefillText) {
-    me = me || detectUser();
+    me = detectUser() || me;
     loadState();
     const o = hooks?.order?.();
     const targetOrderKey = (o && o.cloudKey) || wanted || '';
     if (!me) {
       wanted = targetOrderKey;
       drafts._pendingEscalate = prefillText;
+      if (ui.who?.elements?.n && !ui.who.elements.n.value && hooks?.name) ui.who.elements.n.value = hooks.name() || '';
       return show('who');
     }
     const openTarget = async () => {
@@ -575,9 +576,12 @@
   }
 
   async function openHome(auto) {
-    me = me || detectUser();
+    me = detectUser() || me;
     loadState();
-    if (!me) return show('who');
+    if (!me) {
+      if (ui.who?.elements?.n && !ui.who.elements.n.value && hooks?.name) ui.who.elements.n.value = hooks.name() || '';
+      return show('who');
+    }
     const n = ++nav;
     if (current) drafts[current.id] = ui.input.value;
     show('list');

@@ -334,23 +334,27 @@ function renderMain() {
       }).join('') || '<p class="mut">Кур’єрів ще немає в базі.</p>'}</div>`;
   } else if (tab === 'users') {
     const q = userQuery.trim().toLowerCase();
-    const list = Object.values(users).filter((u) => u && u.phone && (!q || [u.name, u.phone, u.email].join(' ').toLowerCase().includes(q)))
+    const list = Object.values(users).filter((u) => u && (u.phone || u.uid || u.email) && (!q || [u.name, u.phone, u.email, u.uid].join(' ').toLowerCase().includes(q)))
       .sort((a, b) => (b.lastLoginAt || b.createdAt || 0) - (a.lastLoginAt || a.createdAt || 0));
     main.innerHTML = `
-      <div class="toolbar"><div class="search-box"><input id="q-users" type="search" placeholder="🔍 Пошук клієнта за номером +380 або ім’ям…" value="${esc(userQuery)}"></div></div>
+      <div class="toolbar"><div class="search-box"><input id="q-users" type="search" placeholder="🔍 Пошук клієнта за номером +380, поштою або ім’ям…" value="${esc(userQuery)}"></div></div>
       <h2>👤 Зареєстровані клієнти (${list.length})</h2>
       <div class="grid">${list.map((u) => {
-        const tail9 = String(u.phone).replace(/\D/g, '').slice(-9);
-        const uOrders = orders.filter((o) => String(o.customer?.phone || '').replace(/\D/g, '').slice(-9) === tail9);
+        const cleanPhone = String(u.phone || '').replace(/\D/g, '');
+        const tail9 = cleanPhone.slice(-9);
+        const uOrders = orders.filter((o) =>
+          (u.uid && o.customer?.uid === u.uid) ||
+          (tail9.length === 9 && String(o.customer?.phone || '').replace(/\D/g, '').slice(-9) === tail9)
+        );
         const spent = uOrders.filter((o) => o.status !== 'cancelled').reduce((s, o) => s + (+o.total || 0), 0);
         return `<article class="ticket">
           <div class="row"><b class="grow">${esc(u.name || 'Клієнт')}</b><span class="badge green">✨ ${+u.bonusBalance || 0} балів</span></div>
-          <div class="mut">📱 +${esc(String(u.phone).replace(/^\+/, ''))}${u.email ? ' · ' + esc(u.email) : ''}</div>
+          <div class="mut">${cleanPhone ? '📱 +' + esc(cleanPhone) : '📱 Телефон ще не вказано (до 1-го замовлення)'}${u.email ? ' · ' + esc(u.email) : ''}</div>
           <div class="mut">Замовлень: <b>${uOrders.length}</b> (на ${spent} ₴) · Гра сьогодні: <b>${+u.ptsToday || 0}/20 балів</b>${Array.isArray(u.rewards) && u.rewards.length ? ' · Акцій: <b>' + u.rewards.length + '</b>' : ''}</div>
           <div class="mut">Реєстрація: ${esc(stamp(u.createdAt))} · Останній вхід: ${esc(stamp(u.lastLoginAt))}</div>
           <div class="call-row">
-            <a class="call-btn" href="${esc(tel('+' + String(u.phone).replace(/^\+/, '')))}">📞 Подзвонити клієнту</a>
-            ${uOrders.length ? `<button type="button" class="alt" data-find-phone="${esc(tail9)}">📦 Замовлення клієнта</button>` : ''}
+            ${cleanPhone ? `<a class="call-btn" href="${esc(tel('+' + cleanPhone))}">📞 Подзвонити клієнту</a>` : ''}
+            ${uOrders.length && tail9.length === 9 ? `<button type="button" class="alt" data-find-phone="${esc(tail9)}">📦 Замовлення клієнта</button>` : ''}
           </div>
         </article>`;
       }).join('') || '<p class="mut">Зареєстрованих клієнтів у /users ще немає.</p>'}</div>`;
@@ -694,14 +698,14 @@ async function openSettingsModal() {
     <div class="row"><h2 class="grow">⚙️ Налаштування запуску</h2><button type="button" data-close-modal>✕</button></div>
 
     <form class="ticket stack" id="cfg-sms" style="box-shadow:none">
-      <b>📲 Безкоштовна реєстрація (Telegram / Google / SMS)</b>
-      <span class="mut">Google Sign-In уже працює безкоштовно. Щоб увімкнути безкоштовне підтвердження +380 у Telegram — вкажіть @username вашого бота (воркер у sms-worker/telegram-otp-worker.js).</span>
-      <label>Telegram-бот для +380 (без @, 0 ₴ назавжди)<input name="telegramBotUsername" value="${esc(auth.telegramBotUsername || '')}" placeholder="ChillGoAuthBot"></label>
-      <label>TurboSMS / SMSClub Webhook URL (опційно)<input name="smsWebhookUrl" value="${esc(auth.smsWebhookUrl || '')}" placeholder="https://chillgo-sms....workers.dev"></label>
+      <b>🔐 Вхід клієнтів (чисто через Google)</b>
+      <span class="mut">Клієнти входять виключно через Google Sign-In (без SMS і Telegram при вході). Номер телефону (+380) запитується обов’язково під час оформлення замовлення у блоці адреси.</span>
       <label>Firebase Web apiKey (за потреби змінити)<input name="apiKey" value="${esc(auth.apiKey || '')}" placeholder="AIzaSy..."></label>
       <label>Firebase authDomain<input name="authDomain" value="${esc(auth.authDomain || 'spring-discipline-2tpdm.firebaseapp.com')}"></label>
       <label>Firebase appId<input name="appId" value="${esc(auth.appId || '')}" placeholder="1:...:web:..."></label>
-      <label class="row" style="gap:8px;cursor:pointer"><input type="checkbox" name="phoneAuthEnabled" ${auth.phoneAuthEnabled ? 'checked' : ''} style="width:auto"><span>Увімкнути Firebase Phone SMS (лише після Blaze)</span></label>
+      <label>Telegram-бот (опційно, вимкнено при google_only)<input name="telegramBotUsername" value="${esc(auth.telegramBotUsername || '')}" placeholder="вимкнено"></label>
+      <label>TurboSMS / SMSClub Webhook URL (опційно)<input name="smsWebhookUrl" value="${esc(auth.smsWebhookUrl || '')}" placeholder="https://chillgo-sms....workers.dev"></label>
+      <label class="row" style="gap:8px;cursor:pointer"><input type="checkbox" name="phoneAuthEnabled" ${auth.phoneAuthEnabled ? 'checked' : ''} style="width:auto"><span>Firebase Phone SMS (не використовується у google_only)</span></label>
       <button class="pri">Зберегти налаштування входу</button>
     </form>
 

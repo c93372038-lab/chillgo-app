@@ -23,6 +23,10 @@
     if (d.length === 9) d = '380' + d;
     return /^380\d{9}$/.test(d) ? d : '';
   }
+  function normUserKey(k) {
+    if (typeof k === 'string' && /^g_[A-Za-z0-9_-]{6,128}$/.test(k)) return k;
+    return normPhone(k);
+  }
   function kyivDay() {
     try {
       return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -30,17 +34,24 @@
       return new Date(Date.now() + 2 * 3600000).toISOString().slice(0, 10);
     }
   }
-  /* /users/{380XXXXXXXXX}: 1 номер телефону = 1 акаунт, баланс бонусів стартує з 0 ₴ */
-  async function userGet(phone) {
-    const key = normPhone(phone);
+  /* /users/{g_<uid>} для Google-акаунтів або /users/{380XXXXXXXXX} для сумісності */
+  async function userGet(idOrPhone) {
+    const key = normUserKey(idOrPhone);
     if (!key) return null;
     const raw = await req('/users/' + key);
     return raw ? clean(raw) : null;
   }
-  async function userSave(phone, patch) {
-    const key = normPhone(phone);
+  async function userSave(idOrPhone, patch) {
+    const key = normUserKey(idOrPhone);
     if (!key) return null;
-    return req('/users/' + key, 'PATCH', Object.assign({ phone: key, updatedAt: Date.now() }, patch));
+    const body = Object.assign({ updatedAt: Date.now() }, patch);
+    if (/^380\d{9}$/.test(key)) {
+      body.phone = key;
+    } else if (patch && patch.phone !== undefined) {
+      body.phone = patch.phone ? normPhone(patch.phone) : '';
+      if (body.phone) uidPhoneSet(key.slice(2), body.phone).catch(() => {});
+    }
+    return req('/users/' + key, 'PATCH', body);
   }
   async function uidPhoneGet(uid) {
     if (!uid || !/^[A-Za-z0-9_-]{6,128}$/.test(uid)) return '';
@@ -77,6 +88,54 @@
   async function tgAuthDelete(token) {
     if (!/^v_[a-z0-9]{8,24}$/.test(token)) return;
     try { await req('/tg_auth/' + token, 'DELETE'); } catch {}
+  }
+  async function userRegisterOrLoginGoogle(uid, name, email, extra) {
+    if (!uid || !/^[A-Za-z0-9_-]{6,128}$/.test(uid)) throw new Error('Невірний Google UID');
+    const gKey = 'g_' + uid;
+    const now = Date.now();
+    const meta = extra && typeof extra === 'object' ? extra : {};
+    const safePhoto = (meta.photoURL && /^https:\/\//.test(meta.photoURL)) ? String(meta.photoURL).slice(0, 300) : '';
+    const polState = window.ChillPolicy && window.ChillPolicy.readState ? window.ChillPolicy.readState() : null;
+    const existing = await userGet(gKey);
+    if (existing) {
+      const patch = { lastLoginAt: now, authProvider: 'google' };
+      if (!existing.uid) patch.uid = uid;
+      if (!existing.userKey) patch.userKey = gKey;
+      if (!existing.name && name) patch.name = clean(String(name).trim().slice(0, 60));
+      if (!existing.email && email) patch.email = clean(String(email).trim().slice(0, 120));
+      if (meta.emailVerified) patch.emailVerified = true;
+      if (safePhoto && !existing.photoURL) patch.photoURL = safePhoto;
+      if (polState && polState.acceptedAt && !existing.policyAcceptedAt) patch.policyAcceptedAt = polState.acceptedAt;
+      await req('/users/' + gKey, 'PATCH', patch);
+      return { existing: true, userKey: gKey, user: Object.assign({}, existing, patch) };
+    }
+    const oldPhone = await uidPhoneGet(uid).catch(() => '');
+    const legacy = oldPhone ? await userGet(oldPhone).catch(() => null) : null;
+    const day = kyivDay();
+    const fresh = {
+      uid: uid,
+      userKey: gKey,
+      phone: (legacy && normPhone(legacy.phone)) || oldPhone || '',
+      name: clean(String((legacy && legacy.name) || name || 'Клієнт').trim().slice(0, 60)),
+      email: clean(String(email || (legacy && legacy.email) || '').trim().slice(0, 120)),
+      emailVerified: !!meta.emailVerified,
+      photoURL: safePhoto,
+      authProvider: 'google',
+      bonusBalance: legacy && legacy.bonusBalance !== undefined ? legacy.bonusBalance : 0,
+      bonusToday: legacy && legacy.bonusToday !== undefined ? legacy.bonusToday : 0,
+      ptsToday: legacy && legacy.ptsToday !== undefined ? legacy.ptsToday : 0,
+      ptsDay: (legacy && legacy.ptsDay) || day,
+      bonusUnit: 'pts',
+      bonusPoints: legacy && legacy.bonusPoints !== undefined ? legacy.bonusPoints : 0,
+      bonusBest: legacy && legacy.bonusBest !== undefined ? legacy.bonusBest : 0,
+      bonusDay: (legacy && legacy.bonusDay) || day,
+      rewards: legacy && Array.isArray(legacy.rewards) ? legacy.rewards : [],
+      policyAcceptedAt: (polState && polState.acceptedAt) || now,
+      createdAt: now,
+      lastLoginAt: now
+    };
+    await req('/users/' + gKey, 'PUT', fresh);
+    return { existing: !!legacy, userKey: gKey, user: fresh };
   }
   async function userRegisterOrLogin(phone, name, authUid, extra) {
     const key = normPhone(phone);
@@ -156,5 +215,5 @@
       return cfg;
     } catch { return null; }
   })();
-  window.Cloud = { req, clean, venues, normPhone, kyivDay, userGet, userSave, userRegisterOrLogin, uidPhoneGet, uidPhoneSet, tgAuthCreate, tgAuthRead, tgAuthDelete, configReady, promosCache };
+  window.Cloud = { req, clean, venues, normPhone, normUserKey, kyivDay, userGet, userSave, userRegisterOrLogin, userRegisterOrLoginGoogle, uidPhoneGet, uidPhoneSet, tgAuthCreate, tgAuthRead, tgAuthDelete, configReady, promosCache };
 })();

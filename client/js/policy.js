@@ -61,8 +61,9 @@
     try {
       var raw = localStorage.getItem('cg_session') || localStorage.getItem('sh_session');
       var sess = raw ? JSON.parse(raw) : null;
-      if (sess && sess.phone && window.Cloud && window.Cloud.userSave) {
-        window.Cloud.userSave(sess.phone, { policyAcceptedAt: ts, policyVersion: VER }).catch(function () {});
+      var uKey = sess && (sess.userKey || (sess.uid ? 'g_' + sess.uid : '') || sess.phone);
+      if (uKey && window.Cloud && window.Cloud.userSave) {
+        window.Cloud.userSave(uKey, { policyAcceptedAt: ts, policyVersion: VER }).catch(function () {});
       }
     } catch (e) {}
   }

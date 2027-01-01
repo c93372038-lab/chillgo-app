@@ -23,14 +23,15 @@
 @keyframes pkSpin{to{transform:rotate(360deg)}}
 
 .hello-top,.hello-top img{height:200px}.hello-card{padding:18px 16px;margin-bottom:12px}.hello-card label{margin-top:10px}.hello-card .err{margin:2px 0}
-.hello-social{display:grid;gap:8px;margin-top:12px}
+.hello-social{display:grid;gap:8px;margin-top:16px}
 .hello-btn-google,.hello-btn-tg{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;padding:12px 14px;border-radius:14px;font:700 14px system-ui;cursor:pointer;transition:transform .12s,filter .12s,background .12s}
-.hello-btn-google{background:#fff;color:#1f2937;border:1.5px solid #d1d5db;box-shadow:0 2px 6px rgba(0,0,0,.04)}
+.hello-btn-google{min-height:50px;font-size:15px;background:#fff;color:#142228;border:1.5px solid #cfd8d4;box-shadow:0 4px 12px rgba(16,35,28,.08)}
 .hello-btn-google:hover{background:#f9fafb}
 .hello-btn-tg{background:linear-gradient(135deg,#2AABEE,#229ED9);color:#fff;border:0;box-shadow:0 6px 16px rgba(34,158,217,.26)}
 .hello-btn-tg:hover{filter:brightness(1.04)}
 .hello-btn-google:active,.hello-btn-tg:active{transform:scale(.98)}
 .hello-btn-google:disabled,.hello-btn-tg:disabled{opacity:.6;cursor:not-allowed}
+.hello-hint{text-align:center;font-size:12.5px;color:#4a5e57;margin:10px 0 0;line-height:1.45}
 .hello-or{display:flex;align-items:center;gap:10px;margin:12px 0 4px;color:#9ca3af;font-size:12px;font-weight:600}
 .hello-or::before,.hello-or::after{content:"";flex:1;height:1px;background:#e5e7eb}
 .hello-chip{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:#ecfdf5;border:1px solid #a7f3d0;margin:10px 0 4px}

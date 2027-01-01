@@ -7,10 +7,10 @@
       ".write": false
     },
     "users": {
-      "$phone": {
-        ".read": "$phone.matches(/^380[0-9]{9}$/)",
-        ".write": "newData.exists() && $phone.matches(/^380[0-9]{9}$/)",
-        ".validate": "newData.hasChildren(['phone', 'name']) && newData.child('phone').val() === $phone && newData.child('name').isString() && newData.child('name').val().length <= 60 && (!newData.child('bonusBalance').exists() || (newData.child('bonusBalance').isNumber() && newData.child('bonusBalance').val() >= 0 && newData.child('bonusBalance').val() <= 10000)) && (!newData.child('bonusToday').exists() || (newData.child('bonusToday').isNumber() && newData.child('bonusToday').val() >= 0 && newData.child('bonusToday').val() <= 5)) && (!newData.child('ptsToday').exists() || (newData.child('ptsToday').isNumber() && newData.child('ptsToday').val() >= 0 && newData.child('ptsToday').val() <= 20))"
+      "$userKey": {
+        ".read": "$userKey.matches(/^(380[0-9]{9}|g_[A-Za-z0-9_-]{6,128})$/)",
+        ".write": "newData.exists() && $userKey.matches(/^(380[0-9]{9}|g_[A-Za-z0-9_-]{6,128})$/)",
+        ".validate": "newData.hasChildren(['name']) && newData.child('name').isString() && newData.child('name').val().length <= 60 && ((!$userKey.matches(/^380[0-9]{9}$/)) || newData.child('phone').val() === $userKey) && (!newData.child('phone').exists() || newData.child('phone').val() === '' || newData.child('phone').val().matches(/^380[0-9]{9}$/)) && (!newData.child('bonusBalance').exists() || (newData.child('bonusBalance').isNumber() && newData.child('bonusBalance').val() >= 0 && newData.child('bonusBalance').val() <= 10000)) && (!newData.child('bonusToday').exists() || (newData.child('bonusToday').isNumber() && newData.child('bonusToday').val() >= 0 && newData.child('bonusToday').val() <= 5)) && (!newData.child('ptsToday').exists() || (newData.child('ptsToday').isNumber() && newData.child('ptsToday').val() >= 0 && newData.child('ptsToday').val() <= 20))"
       }
     },
     "uid_phones": {

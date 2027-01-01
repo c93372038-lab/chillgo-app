@@ -75,12 +75,30 @@
     riderArt: '<svg viewBox="0 0 124 110"><rect x="6" y="28" width="54" height="58" rx="12" fill="#32BB78"/><path d="M6 40h54v34H6z" fill="#29A668"/><text x="33" y="55" text-anchor="middle" fill="#FFFFFF" font-size="10.5" font-weight="800" font-family="sans-serif">ChillGo</text><text x="33" y="68" text-anchor="middle" fill="#D6FCE8" font-size="9.5" font-weight="700" font-family="sans-serif">Рівне</text><circle cx="80" cy="31" r="14" fill="#E09B6B"/><path d="M66 29c0-9 6-15 14-15s14 6 14 15H66Z" fill="#32BB78"/><rect x="64" y="25" width="26" height="5" rx="2.5" fill="#24945C"/><path d="M58 54c4-7 12-10 22-10 12 0 20 6 23 18l4 24H56l2-32Z" fill="#2A2D36"/><path d="M64 46h28l-4 40H60l4-40Z" fill="#32BB78" opacity=".88"/><circle cx="103" cy="74" r="9" fill="#E09B6B"/></svg>'
   };
 
+  /* ---------- Помічники номера телефону та ключа користувача ---------- */
+  function uaLocalDigits(v) {
+    let d = String(v || '').replace(/\D/g, '');
+    if (d.length > 9 && d.indexOf('380') === 0) d = d.slice(3);
+    if (d.charAt(0) === '0') d = d.slice(1);
+    return d.slice(0, 9);
+  }
+  function fmtUaLocal(d) {
+    const x = String(d || '').replace(/\D/g, '').slice(0, 9);
+    return [x.slice(0, 2), x.slice(2, 5), x.slice(5, 7), x.slice(7, 9)].filter(Boolean).join(' ');
+  }
+  function fmtUaFull(p) {
+    const d = uaLocalDigits(p);
+    return d.length === 9 ? '+380 ' + fmtUaLocal(d) : '';
+  }
+
   /* ---------- Стан UI ---------- */
+  const initSession = lsGet(SESSION_KEY, null);
   const ui = {
-    session: lsGet(SESSION_KEY, null),
+    session: initSession,
     theme: lsGet(THEME_KEY, 'dark'),
     favs: lsGet(FAVS_KEY, []),
-    screen: 'home', step: 'phone', phone: '', sentCode: '',
+    screen: 'home', step: 'google', phone: '', sentCode: '',
+    coPhone: uaLocalDigits(initSession && initSession.phone),
     cat: 'all', q: '', sq: '', stab: 'all', sort: 'pop', onlyPromo: false, onlyTop: false,
     venueId: null, vq: '', vSearchOpen: false, trackId: null, tab: 'home',
     cart: lsGet(CART_KEY, { venueId: null, items: {} }),
@@ -89,13 +107,19 @@
   };
   applyTheme(ui.theme);
   if (!ui.session) ui.screen = 'auth';
+  const userKey = () => (ui.session && (ui.session.userKey || (ui.session.uid ? 'g_' + ui.session.uid : '') || ui.session.phone)) || '';
 
   const FAKE = /Соборна, 112|Гагаріна, 16|Чорновола, 91|Шухевича, 14|Теліги, 26/;
   if (FAKE.test(ui.addr.street)) { ui.addr = { street: 'Вкажіть адресу', lat: E.CENTER.lat, lng: E.CENTER.lng, none: true }; lsSet('sh_addr', null); }
   lsSet('sh_addrs', lsGet('sh_addrs', []).filter((a) => !FAKE.test(a.street)));
   const S = () => Store.get();
   const venueById = (id) => S().venues.find((v) => v.id === id);
-  const myOrders = () => S().orders.filter((o) => ui.session && o.customer.phone === ui.session.phone).sort((a, b) => b.createdAt - a.createdAt);
+  const isMyOrder = (o) => {
+    if (!ui.session || !o || !o.customer) return false;
+    if (ui.session.uid && o.customer.uid === ui.session.uid) return true;
+    return !!(ui.session.phone && o.customer.phone && o.customer.phone === ui.session.phone);
+  };
+  const myOrders = () => S().orders.filter(isMyOrder).sort((a, b) => b.createdAt - a.createdAt);
   const activeOrder = () => myOrders().find((o) => ['await_pay', 'pay_check', 'confirm', 'new', 'cooking', 'ready', 'delivering', 'near'].includes(o.status));
   function saveCart() { lsSet(CART_KEY, ui.cart); }
   function isFav(id) { return ui.favs.includes(id); }
@@ -153,31 +177,37 @@
   }
 
   /* ==========================================================================
-     ЕКРАН 0: АВТОРИЗАЦІЯ
+     ЕКРАН 0: АВТОРИЗАЦІЯ (чисто через Google)
      ========================================================================== */
   function screenAuth() {
-    window.Hello.onDone = (name, phone, cloudRes) => {
-      const u = cloudRes && cloudRes.user;
-      ui.session = { name: (u && u.name) || name, phone: phone, email: (u && u.email) || '' };
+    window.Hello.onDone = (sess, cloudRes) => {
+      ui.session = sess;
+      ui.coPhone = uaLocalDigits(sess && sess.phone);
       lsSet(SESSION_KEY, ui.session);
-      if (u && window.Bonus && window.Bonus.syncFromCloud) window.Bonus.syncFromCloud(phone, u);
+      const uKey = userKey();
+      const u = cloudRes && cloudRes.user;
+      if (u && uKey && window.Bonus && window.Bonus.syncFromCloud) window.Bonus.syncFromCloud(uKey, u);
       actions.goHome();
-      UI.toast(cloudRes && cloudRes.existing ? 'З поверненням, ' + ui.session.name + '! Акаунт відновлено ✓' : 'Акаунт створено ✓ Баланс: 0 Чіл-балів', 'ok');
+      UI.toast(cloudRes && cloudRes.existing ? 'З поверненням, ' + ui.session.name + '! ✓' : 'Вхід через Google виконано ✓ Баланс: 0 Чіл-балів', 'ok');
       window.Native.ask();
     };
-    return window.Hello.view();
+    const html = window.Hello.view();
+    setTimeout(() => { if (window.Hello && window.Hello.resumeRedirect) window.Hello.resumeRedirect(); }, 0);
+    return html;
   }
-  function uaPhone(v) { const t = String(v || '').replace(/[\s()-]/g, ''); return /^(\+?380|0)\d{9}$/.test(t) ? '380' + t.slice(-9) : ''; }
 
-  /* Фонова синхронізація профілю й бонусів з Firebase /users/{phone} при старті */
-  if (ui.session && ui.session.phone && window.Cloud && window.Cloud.userGet) {
-    window.Cloud.userGet(ui.session.phone).then((u) => {
+  /* Фонова синхронізація профілю й бонусів з Firebase /users/{userKey} при старті */
+  const initUserKey = userKey();
+  if (ui.session && initUserKey && window.Cloud && window.Cloud.userGet) {
+    window.Cloud.userGet(initUserKey).then((u) => {
       if (!u || !ui.session) return;
       let changed = false;
       if (u.name && u.name !== ui.session.name) { ui.session.name = u.name; changed = true; }
       if (u.email && u.email !== ui.session.email) { ui.session.email = u.email; changed = true; }
+      if (u.phone && !ui.session.phone) { ui.session.phone = u.phone; changed = true; }
+      if (u.phone && !ui.coPhone) ui.coPhone = uaLocalDigits(u.phone);
       if (changed) lsSet(SESSION_KEY, ui.session);
-      if (window.Bonus && window.Bonus.syncFromCloud) window.Bonus.syncFromCloud(ui.session.phone, u);
+      if (window.Bonus && window.Bonus.syncFromCloud) window.Bonus.syncFromCloud(userKey(), u);
       draw();
     }).catch(() => {});
   }
@@ -459,13 +489,14 @@
   }
 
   const SERVICE = 0.1, FREE_FROM = 500;
-  const flagKey = () => 'hasCompletedFirstOrder:' + ui.session.phone;
+  const flagKey = () => 'hasCompletedFirstOrder:' + userKey();
   const freeFirst = () => false;
   const feeHtml = (fee) => fmt(fee);
-  const isFirstOrder = () => !!ui.session && !S().orders.some((o) => o.customer && o.customer.phone === ui.session.phone && !/cancel|reject/.test(o.status));
+  const isFirstOrder = () => !!ui.session && !S().orders.some((o) => isMyOrder(o) && !/cancel|reject/.test(o.status));
   function activeReward() {
-    if (!ui.rewardId || !ui.session || !window.Bonus) return null;
-    const rw = (window.Bonus.get(ui.session.phone).rewards || []).find((r) => r.id === ui.rewardId);
+    const uKey = userKey();
+    if (!ui.rewardId || !uKey || !window.Bonus) return null;
+    const rw = (window.Bonus.get(uKey).rewards || []).find((r) => r.id === ui.rewardId);
     if (!rw) ui.rewardId = null;
     return rw || null;
   }
@@ -503,7 +534,11 @@
     const lines = cartLines();
     if (!lines.length) return '<div class="page"><div class="pg-head"><button class="icon-btn" data-act="back">' + icon('left') + '</button><h2>Кошик</h2></div><div class="empty"><p>Кошик порожній</p><button class="btn btn-green" data-act="goHome">До закладів</button></div></div>';
     const c = money(), addr = !ui.addr.none && c.inZone;
-    const myRewards = ui.session && window.Bonus ? (window.Bonus.get(ui.session.phone).rewards || []) : [];
+    const coDigits = uaLocalDigits(ui.coPhone);
+    const phoneOk = coDigits.length === 9;
+    const slideHint = !addr ? 'Спочатку вкажіть адресу в зоні доставки' : (!phoneOk ? 'Вкажіть номер телефону (+380) у блоці адреси' : (!c.open ? 'Заклад зараз не приймає замовлення' : 'Проведи, щоб підтвердити'));
+    const uKey = userKey();
+    const myRewards = uKey && window.Bonus ? (window.Bonus.get(uKey).rewards || []) : [];
     const chip = (act, id, on, text) => '<button class="co-chip ' + (on ? 'on' : '') + '" data-act="' + act + '" data-id="' + id + '">' + text + '</button>';
     const inp = (id, ph, wide) => '<input id="co_' + id + '" class="co-in' + (wide ? ' wide' : '') + '" placeholder="' + ph + '" value="' + esc(ui[id] || '') + '">';
     const radio = (id, title, time, price, badge) => '<button class="co-radio ' + (ui.speed === id ? 'on' : '') + '" data-act="speed" data-id="' + id + '"><span><b>' + title + '</b><small>' + time + '</small>' + (badge ? '<em>' + badge + '</em>' : '') + '</span><b>' + fmt(price) + '</b><i></i></button>';
@@ -531,11 +566,22 @@
         sum('Сервісний збір (10%)', fmt(c.service)) + sum('Доставка', fmt(c.del)) +
         '<div class="co-free">' + (c.freeByReward ? 'Безкоштовна доставка за акцією Чіл-балів ✓' : c.sum - c.disc >= FREE_FROM ? 'Стандартна доставка безкоштовна' : 'Ще ' + fmt(FREE_FROM - c.sum + c.disc) + ' до безкоштовної доставки') + '</div>' + sum('<b>Всього</b>', '<b>' + fmt(c.total) + '</b>') + '</section>' +
       '<section><button class="co-addr" data-act="pickMap">📍 ' + esc(ui.addr.street) + ' ›</button>' + (ui.addr.none ? '' : '<div class="co-map"><div data-mapslot="co"></div><button data-act="pickMap">Змінити точку</button></div>') + (!ui.addr.none && !c.inZone ? '<p class="co-err">Ця адреса поза межами зони доставки ChillGo</p>' : '') +
+        '<div class="co-phone-box">' +
+          '<label class="co-lbl" for="co_phone">Номер телефону для доставки <em>*</em></label>' +
+          '<div class="co-tel' + (phoneOk ? ' ok' : (coDigits.length ? ' bad' : '')) + '">' +
+            '<span>+380</span>' +
+            '<input id="co_phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="12" placeholder="97 123 45 67" value="' + esc(fmtUaLocal(coDigits)) + '" aria-required="true">' +
+            '<i class="co-tel-ok"' + (phoneOk ? '' : ' hidden') + '>✓</i>' +
+          '</div>' +
+          '<small class="co-tel-hint' + (!phoneOk && coDigits.length ? ' err' : (phoneOk ? ' ok' : '')) + '">' +
+            (phoneOk ? 'Кур’єр та заклад зможуть зв’язатися з вами' : 'Обов’язково введіть 9 цифр після +380 — потрібен лише для доставки') +
+          '</small>' +
+        '</div>' +
         '<div class="co-grid">' + inp('flat', 'Квартира або номер приміщення', 1) + inp('entrance', 'Під’їзд/Вхід') + inp('code', 'Код під’їзду/дверей') + inp('floor', 'Поверх', 1) + inp('landmark', 'Орієнтир', 1) + '</div><h3>Інструкції щодо доставки</h3><div class="co-chips">' + ['Зустрінемося біля дверей', 'Залиште біля моїх дверей', 'Зустрінемося на вулиці'].map((t) => chip('instr', t, ui.instr === t, t)).join('') + '</div><div class="co-grid">' + inp('note', '*Примітка', 1) + '</div><small>*Необхідно</small></section>' +
       '<section><h3>Оплата</h3><div class="co-chips">' + chip('pay', 'transfer', ui.payment === 'transfer', '🏦 Переказ з банку (QR)') + chip('pay', 'cash', ui.payment !== 'transfer', '💵 Готівка з підтвердженням') + '</div>' +
         (ui.payment !== 'transfer' ? '<label class="co-check"><input type="checkbox" id="co_change"' + (ui.change ? ' checked' : '') + '> Я погоджуюсь із тим, що у кур’єра може не бути решти</label>' : '') +
         '<h3>Чайові кур’єру</h3><div class="co-chips">' + [0, 20, 50].map((t) => chip('tip', t, (ui.tip || 0) === t, t ? t + ' ₴' : 'Без')).join('') + '</div>' + sum('<b>Всього</b>', '<b>' + fmt(c.total) + '</b>') + '</section><div style="height:110px"></div></div>' +
-      '<div class="co-slide' + (addr && c.open ? '' : ' off') + '"><span><b>Замовити</b><small>' + (addr ? 'Проведи, щоб підтвердити' : 'Спочатку вкажіть адресу в зоні доставки') + '</small></span><button aria-label="Замовити">→</button></div></div>';
+      '<div class="co-slide' + (addr && c.open && phoneOk ? '' : ' off') + '"><span><b>Замовити</b><small>' + slideHint + '</small></span><button aria-label="Замовити">→</button></div></div>';
   }
 
   function screenAddr() {
@@ -768,20 +814,23 @@
   const gameCard = () => '<button type="button" class="run-card" data-act="game"><i>' + window.FoodArt.burger + '</i><span><b>🎮 Міні-гра: ChillGo Runner</b><small>Збирай до 20 Чіл-балів/день на знижки −5%…−20%</small></span><em>›</em></button>';
   function screenProfile() {
     const u = ui.session, n = doneCount() % 5, free = doneCount() > 0 && n === 0;
-    const bn = window.Bonus.get(u.phone);
+    const uKey = userKey();
+    const bn = window.Bonus.get(uKey);
     const rwCnt = (bn.rewards || []).length;
-    const phone = !u.phone ? 'не вказано' : '+380 ' + u.phone.slice(-9).replace(/(\d{2})(\d{3})(\d{2})(\d{2})/, '$1 $2 $3 $4');
+    const phoneFull = fmtUaFull(u.phone);
+    const phoneLabel = phoneFull || 'Вкажете при замовленні';
+    const subLine = esc(u.email || phoneFull || 'Google-акаунт');
     const attr = (act, msg) => ' data-act="' + act + '"' + (msg ? ' data-msg="' + msg + '"' : '');
     const pill = (act, i, label, msg) => '<button class="p2-pill"' + attr(act, msg) + '>' + sv(PI[i]) + label + '</button>';
     const row = (act, i, title, val, msg) => '<button class="p2-row"' + attr(act, msg) + '>' + sv(PI[i]) + '<span>' + title + '</span><small>' + val + '</small>' + sv(PI.right, 14) + '</button>';
     return '<div class="scroll p2" data-keep="profile">' +
       '<div class="p2-top"><button data-act="tab" data-id="home" aria-label="Назад">' + sv(PI.back, 22) + '</button><h2>Профіль</h2><button data-act="sync" aria-label="Синхронізація Firebase">' + sv(PI.gear, 22) + '</button></div>' +
-      '<div class="p2-hero"><div class="p2-who"><div class="p2-ava">' + esc((u.name || 'Г')[0]) + '<em>VIP</em></div><div><h1>' + esc(u.name) + ' <i>✓</i></h1><p>' + phone + '</p></div></div>' +
+      '<div class="p2-hero"><div class="p2-who"><div class="p2-ava">' + esc((u.name || 'Г')[0]) + '<em>VIP</em></div><div><h1>' + esc(u.name) + ' <i>✓</i></h1><p>' + subLine + '</p></div></div>' +
       '<button class="p2-bonus"' + attr('profBonus') + '><span><small>Чіл-бали' + (rwCnt ? ' · ' + rwCnt + ' акц.' : '') + '</small><b>✨ ' + bn.balance + ' балів</b></span><span>Магазин ' + sv(PI.right, 14) + '</span></button></div>' +
       gameCard() +
       '<div class="p2-card p2-lv"><div><b>Рівень гурмана</b><small>' + (free ? 'Наступна доставка безкоштовна' : n + ' з 5 замовлень до безкоштовної доставки') + '</small><div class="p2-bar"><u style="width:' + (free ? 100 : n * 20) + '%"></u></div></div><div class="p2-gift">' + sv(PI.gift, 32) + '<small>+ подарунок</small></div></div>' +
       '<div class="p2-grid">' + pill('profAddr', 'pin', 'Мої адреси') + pill('favJump', 'heart', 'Обране') + pill('profPromo', 'ticket', 'Промокоди') + pill('invite', 'gift', 'Запросити друга') + '</div>' +
-      '<div class="p2-card"><h3>Мій акаунт</h3>' + row('editName', 'user', 'Ім’я', esc(u.name)) + row('profPhone', 'phone', 'Телефон', phone) + row('editEmail', 'mail', 'Пошта', esc(u.email || 'не вказана')) + row('profPay', 'card', 'Спосіб оплати', ui.payment === 'transfer' ? 'Переказ (QR)' : 'Готівка') + '</div>' +
+      '<div class="p2-card"><h3>Мій акаунт</h3>' + row('editName', 'user', 'Ім’я', esc(u.name)) + row('profPhone', 'phone', 'Телефон для доставки', esc(phoneLabel)) + row('editEmail', 'mail', 'Пошта', esc(u.email || 'не вказана')) + row('profPay', 'card', 'Спосіб оплати', ui.payment === 'transfer' ? 'Переказ (QR)' : 'Готівка') + '</div>' +
       '<div class="p2-card"><h3>Допомога</h3>' + row('support', 'chat', 'Підтримка', 'AI-підтримка 24/7') + row('profPolicy', 'shield', 'Політика та умови', window.ChillPolicy && window.ChillPolicy.isAccepted() ? 'Прийнято ✓' : 'Ознайомитись') + row('profAbout', 'info', 'Про додаток', 'ChillGo v2.4') + '</div>' +
       '<button class="p2-perm" data-perm-row><b>Сповіщення та геолокація</b><small></small></button>' +
       '<button class="p2-test" data-test-push>Тест сповіщення телефону</button><p class="p2-msg" data-push-msg role="status"></p>' +
@@ -920,10 +969,46 @@
     saveCart(); draw();
   }
 
+  function syncCheckoutPhoneDom(d) {
+    const phoneOk = d.length === 9;
+    const telBox = root.querySelector('.co-tel');
+    if (telBox) {
+      telBox.classList.toggle('ok', phoneOk);
+      telBox.classList.toggle('bad', !phoneOk && d.length > 0);
+    }
+    const okIco = root.querySelector('.co-tel-ok');
+    if (okIco) okIco.hidden = !phoneOk;
+    const hint = root.querySelector('.co-tel-hint');
+    if (hint) {
+      hint.classList.toggle('ok', phoneOk);
+      hint.classList.toggle('err', !phoneOk && d.length > 0);
+      hint.textContent = phoneOk
+        ? 'Кур’єр та заклад зможуть зв’язатися з вами'
+        : 'Обов’язково введіть 9 цифр після +380 — потрібен лише для доставки';
+    }
+    const slide = root.querySelector('.co-slide');
+    if (slide) {
+      const c = checkoutState();
+      const addr = !ui.addr.none && c.inZone;
+      slide.classList.toggle('off', !(addr && c.open && phoneOk));
+      const small = slide.querySelector('small');
+      if (small) {
+        small.textContent = !addr
+          ? 'Спочатку вкажіть адресу в зоні доставки'
+          : (!phoneOk ? 'Вкажіть номер телефону (+380) у блоці адреси' : (!c.open ? 'Заклад зараз не приймає замовлення' : 'Проведи, щоб підтвердити'));
+      }
+    }
+  }
+
   // зберігаємо введене, щоб воно не зникало при перемальовуванні
   document.addEventListener('input', (e) => {
     const id = e.target.id || '';
-    if (id === 'cmt') ui.comment = e.target.value;
+    if (id === 'co_phone') {
+      const d = uaLocalDigits(e.target.value);
+      ui.coPhone = d;
+      e.target.value = fmtUaLocal(d);
+      syncCheckoutPhoneDom(d);
+    } else if (id === 'cmt') ui.comment = e.target.value;
     else if (id === 'co_change') ui.change = e.target.checked;
     else if (id.indexOf('co_') === 0) ui[id.slice(3)] = e.target.value;
   });
@@ -956,8 +1041,9 @@
       ui.session[key] = value;
       if (key === 'email') ui.session.emailVerified = true;
       lsSet(SESSION_KEY, ui.session);
-      if (ui.session.phone && window.Cloud && window.Cloud.userSave) {
-        window.Cloud.userSave(ui.session.phone, { [key]: value }).catch(() => {});
+      const uKey = userKey();
+      if (uKey && window.Cloud && window.Cloud.userSave) {
+        window.Cloud.userSave(uKey, { [key]: value }).catch(() => {});
       }
       close(); draw(); UI.toast(done, 'ok');
     });
@@ -1003,8 +1089,8 @@
         (k, id, close) => { close(); actions.pay({ dataset: { id: k } }); UI.toast('Спосіб оплати збережено', 'ok'); });
     },
     profBonus() {
-      const phone = ui.session.phone;
-      const b = window.Bonus.get(phone);
+      const uKey = userKey();
+      const b = window.Bonus.get(uKey);
       const pctToday = Math.min(100, Math.round(b.today / window.Bonus.CAP * 100));
       const owned = b.rewards || [];
       const ownHtml = owned.length
@@ -1037,7 +1123,7 @@
           if (k === 'game') { close(); actions.game(); return; }
           if (k === 'ok') { close(); return; }
           if (k === 'buy') {
-            const res = window.Bonus.buyReward(phone, id);
+            const res = window.Bonus.buyReward(uKey, id);
             if (!res.ok) { UI.toast(res.error, 'err'); return; }
             ui.rewardId = res.reward.id; ui.promo = false;
             close(); draw();
@@ -1053,9 +1139,36 @@
           }
         });
     },
-    game() { window.Runner.open(ui.session.phone, () => { if (ui.session) draw(); }); },
+    game() { window.Runner.open(userKey(), () => { if (ui.session) draw(); }); },
     profPhone() {
-      drawer('Телефон', note('Номер використовується для входу.') + cta('ok', 'Зрозуміло'), (k, id, close) => close());
+      const curDigits = uaLocalDigits(ui.session.phone || ui.coPhone || '');
+      drawer('Телефон для доставки',
+        note('Вхід виконується через Google, а номер телефону потрібен лише під час доставки, щоб кур’єр та заклад могли зв’язатися з вами.') +
+        '<form><div class="co-tel' + (curDigits.length === 9 ? ' ok' : '') + '" style="margin-bottom:10px"><span>+380</span><input name="v" id="prof_phone_in" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="12" placeholder="97 123 45 67" value="' + esc(fmtUaLocal(curDigits)) + '" required></div>' +
+        submit('Зберегти номер') + '</form>',
+        null,
+        (value, close) => {
+          const digits = uaLocalDigits(value);
+          if (digits.length !== 9) { UI.toast('Введіть 9 цифр після +380', 'err'); return; }
+          const full = '380' + digits;
+          ui.session.phone = full;
+          ui.coPhone = digits;
+          lsSet(SESSION_KEY, ui.session);
+          const uKey = userKey();
+          if (uKey && window.Cloud && window.Cloud.userSave) {
+            window.Cloud.userSave(uKey, { phone: full }).catch(() => {});
+          }
+          close(); draw(); UI.toast('Номер телефону збережено ✓', 'ok');
+        });
+      const pin = document.getElementById('prof_phone_in');
+      if (pin) pin.addEventListener('input', () => {
+        const d = uaLocalDigits(pin.value);
+        pin.value = fmtUaLocal(d);
+        if (pin.parentElement) {
+          pin.parentElement.classList.toggle('ok', d.length === 9);
+          pin.parentElement.classList.toggle('bad', d.length > 0 && d.length < 9);
+        }
+      });
     },
     profPolicy() {
       if (window.ChillPolicy && window.ChillPolicy.open) window.ChillPolicy.open(true);
@@ -1080,12 +1193,12 @@
         context: () => {
         const o = activeOrder(), v = o && venueById(o.venueId);
         return {
-          name: ui.session.name, bonusBalance: window.Bonus.get(ui.session.phone).balance, bonusSpendable: false, freeFirstDelivery: freeFirst(), deliveredOrders: doneCount(),
+          name: ui.session.name, bonusBalance: window.Bonus.get(userKey()).balance, bonusSpendable: false, freeFirstDelivery: freeFirst(), deliveredOrders: doneCount(),
           deliveryRules: { freeFrom: FREE_FROM, everySixthFree: true, prioritySurcharge: 30, serviceFeePercent: SERVICE * 100, venues: S().venues.filter((x) => x.status === 'approved').map((x) => ({ name: x.name, fee: x.fee, eta: x.eta })) },
           activeOrder: o ? { id: o.id, cloudKey: o.cloudKey || '', venue: v ? v.name : null, status: o.status, createdAt: new Date(o.createdAt).toISOString(), eta: v ? v.eta : null, total: o.total, deliveryFee: o.fee, payment: o.payment, items: o.items.map((i) => ({ name: i.name, qty: i.qty })) } : null
         };
       },
-      name: () => ui.session.name, bonus: () => window.Bonus.get(ui.session.phone).balance, addr: () => ui.addr.street || 'не вказана', venue: (o) => venueById(o.venueId) || { name: 'заклад', phone: '' },
+      name: () => ui.session.name, bonus: () => window.Bonus.get(userKey()).balance, addr: () => ui.addr.street || 'не вказана', venue: (o) => venueById(o.venueId) || { name: 'заклад', phone: '' },
         order: () => myOrders().find((o) => ['await_pay', 'pay_check', 'confirm', 'new', 'cooking', 'ready', 'delivering', 'near'].includes(o.status)),
         status: (o) => ({ await_pay: 'очікує оплати', pay_check: 'перевіряємо оплату', confirm: 'очікує підтвердження модератора', new: o.paid ? 'оплату підтверджено, чекаємо заклад' : 'очікує підтвердження закладу', cooking: 'готується', ready: 'готове, чекає кур’єра', delivering: 'в дорозі', near: 'поруч' })[o.status],
         track: (id) => act('track', id), pickAddress: () => actions.pickMap(),
@@ -1111,17 +1224,10 @@
       };
       document.querySelector('.phone').appendChild(d);
     },
-    sendCode() {
-      UI.toast('Для входу підтвердіть номер +380 через @ChillGoAuthBot', 'err');
-    },
-    backPhone() { ui.step = 'phone'; draw(); },
-    verify() {
-      UI.toast('Для входу підтвердіть номер +380 через @ChillGoAuthBot', 'err');
-    },
     logout() {
       try { if (window.firebase && window.firebase.auth) window.firebase.auth().signOut().catch(() => {}); } catch (e) {}
       try { localStorage.removeItem('cg_support_me'); localStorage.removeItem('cg_support_state'); } catch (e) {}
-      ui.session = null; ui.promo = false; ui.rewardId = null; lsSet(SESSION_KEY, null); ui.step = 'phone'; ui.screen = 'auth'; draw();
+      ui.session = null; ui.coPhone = ''; ui.promo = false; ui.rewardId = null; lsSet(SESSION_KEY, null); ui.step = 'google'; ui.screen = 'auth'; draw();
     },
     cat(el) { ui.cat = el.dataset.id; draw(); },
     clearQ() { ui.q = ''; draw(); },
@@ -1262,15 +1368,28 @@
     pay(el) { ui.payment = el.dataset.id; lsSet('sh_payment', ui.payment); draw(); },
     placeOrder() { window.Loader.busy('Оформлюємо замовлення...', () => actions.placeOrderNow()); },
     placeOrderNow() {
-      if (ui.session && !ui.session.phone) {
-        const phone = uaPhone(window.prompt('Ваш номер телефону для підтвердження замовлення', '+380'));
-        if (!phone) { UI.toast('Потрібен коректний номер телефону', 'err'); draw(); return; }
-        ui.session.phone = phone; lsSet(SESSION_KEY, ui.session);
-      }
       const c = money(), lines = cartLines();
-      if (!lines.length || !c.open || !c.inZone) return;
+      if (!lines.length || !c.open) return;
+      if (!c.inZone) { UI.toast('Спочатку оберіть адресу в зоні доставки', 'err'); actions.pickMap(); return; }
+      const digits = uaLocalDigits(ui.coPhone || (ui.session && ui.session.phone) || '');
+      if (digits.length !== 9) {
+        UI.toast('Вкажіть коректний номер телефону (+380 XX XXX XX XX)', 'err');
+        const pin = document.getElementById('co_phone');
+        if (pin) { pin.scrollIntoView({ behavior: 'smooth', block: 'center' }); pin.focus({ preventScroll: true }); }
+        return;
+      }
       if (!(ui.note || '').trim()) { UI.toast('Заповніть поле «Примітка»', 'err'); return; }
       if (ui.payment !== 'transfer' && !ui.change) { UI.toast('Підтвердіть умову про решту', 'err'); return; }
+      const fullPhone = '380' + digits;
+      ui.coPhone = digits;
+      if (ui.session) {
+        ui.session.phone = fullPhone;
+        lsSet(SESSION_KEY, ui.session);
+      }
+      const uKey = userKey();
+      if (uKey && window.Cloud && window.Cloud.userSave) {
+        window.Cloud.userSave(uKey, { phone: fullPhone }).catch(() => {});
+      }
       const usedReward = (!ui.promo && c.reward && c.rewardOk) ? c.reward : null;
       const where = [['кв.', ui.flat], ['під’їзд', ui.entrance], ['поверх', ui.floor]].concat([['код', ui.code], ['орієнтир:', ui.landmark]]).filter((x) => x[1]).map((x) => x[0] + ' ' + x[1]).join(', ');
       let orderId = '';
@@ -1278,7 +1397,7 @@
         orderId = String(Date.now()).slice(-7);
         s.orders.push({
           id: orderId, venueId: c.v.id, status: ui.payment === 'transfer' ? 'await_pay' : 'confirm', send: true, createdAt: Date.now(), prepGuess: 20,
-          customer: { name: ui.session.name, phone: ui.session.phone, address: ui.addr.street, lat: ui.addr.lat, lng: ui.addr.lng },
+          customer: { uid: (ui.session && ui.session.uid) || '', name: ui.session.name, phone: fullPhone, email: (ui.session && ui.session.email) || '', address: ui.addr.street, lat: ui.addr.lat, lng: ui.addr.lng },
           items: lines.map((l) => ({ id: l.d.id, name: l.d.name, price: l.d.price, qty: l.qty, photo: l.d.photo })),
           fee: c.del, service: c.service, discount: c.disc, total: c.total, tip: ui.tip || 0, when: ui.when || '', payment: ui.payment === 'transfer' ? 'transfer' : 'cash',
           comment: [where, ui.instr, ui.note, c.offerLabel ? '[' + c.offerLabel + ']' : ''].filter(Boolean).join('. '),
@@ -1286,7 +1405,7 @@
         });
       });
       if (usedReward && window.Bonus && window.Bonus.consumeReward) {
-        window.Bonus.consumeReward(ui.session.phone, usedReward.id);
+        window.Bonus.consumeReward(uKey, usedReward.id);
       }
       ui.cart = { venueId: null, items: {} }; saveCart(); ui.comment = ''; ui.fitKey = null;
       lsSet(flagKey(), true); ui.deals = {}; ui.promo = false; ui.rewardId = null; ui.note = ''; go('track', { trackId: orderId });
@@ -1307,22 +1426,29 @@
   };
   UI.bind(root, actions);
 
+  root.addEventListener('click', (e) => {
+    if (!e.target.closest('.co-slide.off')) return;
+    const c = checkoutState();
+    const addr = !ui.addr.none && c.inZone;
+    if (!addr) {
+      UI.toast('Спочатку оберіть адресу в зоні доставки', 'err');
+      actions.pickMap();
+      return;
+    }
+    if (uaLocalDigits(ui.coPhone).length !== 9) {
+      UI.toast('Вкажіть номер телефону (+380) у полі адреси', 'err');
+      const pin = document.getElementById('co_phone');
+      if (pin) { pin.scrollIntoView({ behavior: 'smooth', block: 'center' }); pin.focus({ preventScroll: true }); }
+      return;
+    }
+    if (!c.open) UI.toast('Заклад зараз не приймає замовлення', 'err');
+  });
+
   root.addEventListener('input', (e) => {
     if (e.target.id === 'q') { ui.q = e.target.value; draw(); }
     if (e.target.id === 'sq') { ui.sq = e.target.value; draw(); }
     if (e.target.id === 'vq') { ui.vq = e.target.value; draw(); }
-    if (e.target.id === 'ph') { ui.phone = e.target.value.replace(/\D/g, ''); }
-    if (e.target.id === 'otp' && e.target.value.length === 4) actions.verify();
   });
-
-  function showSms() {
-    const old = document.getElementById('sms'); if (old) old.remove();
-    const el = document.createElement('div');
-    el.id = 'sms'; el.className = 'sms-banner';
-    el.innerHTML = '<div class="sms-ic">' + icon('chat', 20) + '</div><div><b>Повідомлення · ChillGo</b><br>Ваш код підтвердження: <strong>' + ui.sentCode + '</strong></div>';
-    setTimeout(() => { document.querySelector('.phone').appendChild(el); }, 500);
-    setTimeout(() => el.remove(), 25000);
-  }
 
   /* ---------- Оцінка доставленого замовлення ---------- */
   var rateSeen = new Set();

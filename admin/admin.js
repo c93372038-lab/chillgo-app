@@ -350,7 +350,7 @@ function renderMain() {
         return `<article class="ticket">
           <div class="row"><b class="grow">${esc(u.name || 'Клієнт')}</b><span class="badge green">✨ ${+u.bonusBalance || 0} балів</span></div>
           <div class="mut">${cleanPhone ? '📱 +' + esc(cleanPhone) : '📱 Телефон ще не вказано (до 1-го замовлення)'}${u.email ? ' · ' + esc(u.email) : ''}</div>
-          <div class="mut">Замовлень: <b>${uOrders.length}</b> (на ${spent} ₴) · Гра сьогодні: <b>${+u.ptsToday || 0}/20 балів</b>${Array.isArray(u.rewards) && u.rewards.length ? ' · Акцій: <b>' + u.rewards.length + '</b>' : ''}</div>
+          <div class="mut">Замовлень: <b>${uOrders.length}</b> (на ${spent} ₴) · Гра сьогодні: <b>${+u.ptsToday || 0}/2 бали</b>${Array.isArray(u.rewards) && u.rewards.length ? ' · Акцій: <b>' + u.rewards.length + '</b>' : ''}</div>
           <div class="mut">Реєстрація: ${esc(stamp(u.createdAt))} · Останній вхід: ${esc(stamp(u.lastLoginAt))}</div>
           <div class="call-row">
             ${cleanPhone ? `<a class="call-btn" href="${esc(tel('+' + cleanPhone))}">📞 Подзвонити клієнту</a>` : ''}

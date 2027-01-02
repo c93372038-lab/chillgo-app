@@ -5,8 +5,8 @@
 @font-face{font-family:'CG Rubik';font-weight:800;font-display:swap;src:url('./fonts/rubik-cyrillic-800-normal.woff2') format('woff2');unicode-range:U+0400-045F,U+0490-0491}
 @font-face{font-family:'CG Rubik';font-weight:800;font-display:swap;src:url('./fonts/rubik-latin-800-normal.woff2') format('woff2');unicode-range:U+0000-00FF}
 /* ChillGo 2-second studio-grade animated Eating Cat splash screen */
-#cg-splash{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;background:radial-gradient(circle at 50% 34%,#145c52 0%,#0b322d 68%,#061d1a 100%);color:#f4fbf9;font-family:'CG Manrope',system-ui,sans-serif;transition:opacity .32s cubic-bezier(.16,1,.3,1),transform .32s cubic-bezier(.16,1,.3,1)}
-#cg-splash.cgs-out{opacity:0;transform:scale(1.04);pointer-events:none}
+#cg-splash{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;background:radial-gradient(circle at 50% 34%,#145c52 0%,#0b322d 68%,#061d1a 100%);color:#f4fbf9;font-family:'CG Manrope',system-ui,sans-serif;transition:opacity .45s cubic-bezier(.16,1,.3,1),transform .45s cubic-bezier(.16,1,.3,1)}
+#cg-splash.cgs-out{opacity:0;transform:scale(1.03);pointer-events:none}
 #cg-splash *{box-sizing:border-box;margin:0}
 .cgs-cat{width:214px;height:214px;animation:cgs-pop .48s cubic-bezier(.34,1.56,.64,1) backwards}
 .cgs-cat svg{width:100%;height:100%;overflow:visible}
@@ -30,7 +30,7 @@
 #cg-splash h1 span{color:#34d399}
 #cg-splash p{margin-top:6px;max-width:300px;text-align:center;font-size:14px;line-height:20px;color:#b7dbd6;animation:cgs-rise8 .28s ease-out .15s backwards}
 .cgs-progress{margin-top:18px;width:min(220px,68vw);height:6px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden}
-.cgs-progress i{display:block;height:100%;width:100%;border-radius:99px;background:linear-gradient(90deg,#10b981,#6ee7b7);transform-origin:left;animation:cgs-bar 2s cubic-bezier(.2,.7,.3,1) forwards}
+.cgs-progress i{display:block;height:100%;width:100%;border-radius:99px;background:linear-gradient(90deg,#10b981,#6ee7b7);transform-origin:left;animation:cgs-bar 2.2s cubic-bezier(.2,.7,.3,1) forwards}
 #cg-splash button{margin-top:18px;padding:9px 22px;border-radius:99px;border:1px solid rgba(255,255,255,.24);background:rgba(255,255,255,.12);color:#e6faf5;font:600 13px/18px 'CG Manrope',system-ui,sans-serif;cursor:pointer;animation:cgs-fade .3s .2s backwards;transition:transform .15s,background .15s}
 #cg-splash button:active{transform:scale(.95);background:rgba(255,255,255,.22)}
 @keyframes cgs-pop{from{opacity:0;transform:translateY(16px) scale(.84)}to{opacity:1;transform:translateY(0) scale(1)}}

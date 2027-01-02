@@ -191,6 +191,10 @@ body.pwa-client .phone {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  transform: translateZ(0);
+  will-change: transform;
   scrollbar-width: none;
   background: var(--c-bg);
 }
@@ -420,6 +424,9 @@ body.pwa-client .phone {
   grid-auto-columns: max-content;
   gap: 10px;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  transform: translateZ(0);
+  will-change: transform;
   padding: 2px 16px 8px;
   scrollbar-width: none;
 }
@@ -464,7 +471,7 @@ body.pwa-client .phone {
   gap: 26px;
 }
 
-.vblock { display: flex; flex-direction: column; }
+.vblock { display: flex; flex-direction: column; contain: layout style; }
 
 .vblock-head {
   display: flex;
@@ -542,6 +549,9 @@ body.pwa-client .phone {
   display: flex;
   gap: 10px;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  transform: translateZ(0);
+  will-change: transform;
   padding: 0 16px;
   scrollbar-width: none;
 }
@@ -551,6 +561,7 @@ body.pwa-client .phone {
   flex: none;
   width: 138px;
   cursor: pointer;
+  contain: layout style;
   transition: transform 0.12s ease;
 }
 .hdish:active { transform: scale(0.97); }
@@ -574,7 +585,7 @@ body.pwa-client .phone {
   padding: 3px 8px;
   border-radius: 7px;
   letter-spacing: -0.01em;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.30);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
 }
 .pop-pill {
   display: inline-block;
@@ -651,6 +662,9 @@ body.pwa-client .phone {
   display: flex;
   gap: 8px;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  transform: translateZ(0);
+  will-change: transform;
   padding: 12px 16px 6px;
   scrollbar-width: none;
 }
@@ -759,9 +773,7 @@ body.pwa-client .phone {
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  background: var(--c-glass);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: rgba(16, 24, 22, 0.68);
   color: #FFFFFF;
   display: grid;
   place-items: center;
@@ -869,6 +881,9 @@ body.pwa-client .phone {
   display: flex;
   gap: 10px;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  transform: translateZ(0);
+  will-change: transform;
   padding: 0 16px 8px;
   scrollbar-width: none;
 }
@@ -877,6 +892,7 @@ body.pwa-client .phone {
   flex: none;
   width: 146px;
   cursor: pointer;
+  contain: layout style;
 }
 .pop-card-img {
   position: relative;
@@ -906,7 +922,7 @@ body.pwa-client .phone {
   color: #FFFFFF;
   display: grid;
   place-items: center;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
   transition: transform 0.12s ease, background-color 0.15s ease;
 }
 .add-circle:active { transform: scale(0.90); background: var(--c-green); }
@@ -935,6 +951,9 @@ body.pwa-client .phone {
   padding: 16px 0;
   border-bottom: 1px solid var(--c-border);
   cursor: pointer;
+  contain: layout style;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 108px;
 }
 .dish-left { min-width: 0; flex: 1; }
 .dish-left .pop-pill { margin-bottom: 7px; }
@@ -998,7 +1017,7 @@ body.pwa-client .phone {
   border-radius: 9999px;
   display: flex;
   align-items: center;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
   padding: 2px;
 }
 .stepper button {

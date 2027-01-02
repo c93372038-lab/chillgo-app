@@ -1,5 +1,5 @@
 /* Спочатку свіжа мережа (no-cache), кеш лише офлайн. */
-const CACHE = 'cgx-v20';
+const CACHE = 'cgx-v21';
 const SHELL = ['./', './index.html', './manifest.json'];
 self.addEventListener('install', (e) => {
   self.skipWaiting();

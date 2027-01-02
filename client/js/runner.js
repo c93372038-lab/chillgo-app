@@ -3,15 +3,15 @@
 (function () {
   'use strict';
 
-  /* ---------- Чіл-бали (старт 0 балів, ліміт 20 балів/день, скидання о 00:00 за Києвом + Магазин акцій) ---------- */
-  var BASE = 0, PER_PT = 5, CAP = 20, MAX_BALANCE = 10000, memory = {};
+  /* ---------- Чіл-бали (старт 0 балів, 1 бал = 1 ₴, ліміт 2 бали/день, кешбек 2% із замовлень + Магазин акцій) ---------- */
+  var BASE = 0, PER_PT = 15, CAP = 2, MAX_BALANCE = 10000, CASHBACK_RATE = 0.02, memory = {};
   var SHOP = [
-    { id: 'disc5', type: 'pct', value: 5, cost: 60, minOrder: 150, maxDisc: 40, icon: '🏷️', title: 'Знижка −5%', sub: 'Від 150 ₴ · макс. економія 40 ₴' },
-    { id: 'flat15', type: 'flat', value: 15, cost: 80, minOrder: 180, maxDisc: 15, icon: '💸', title: 'Знижка −15 ₴', sub: 'На наступне замовлення від 180 ₴' },
-    { id: 'disc10', type: 'pct', value: 10, cost: 120, minOrder: 200, maxDisc: 70, icon: '🔥', title: 'Знижка −10%', sub: 'Від 200 ₴ · макс. економія 70 ₴' },
-    { id: 'freedel', type: 'freedel', value: 0, cost: 150, minOrder: 220, maxDisc: 45, icon: '🛵', title: 'Безкоштовна доставка', sub: 'Стандартна (до 45 ₴) · від 220 ₴' },
-    { id: 'disc15', type: 'pct', value: 15, cost: 200, minOrder: 250, maxDisc: 100, icon: '⭐', title: 'Знижка −15%', sub: 'Від 250 ₴ · макс. економія 100 ₴' },
-    { id: 'disc20', type: 'pct', value: 20, cost: 300, minOrder: 350, maxDisc: 140, icon: '👑', title: 'Знижка −20% (макс.)', sub: 'Від 350 ₴ · макс. економія 140 ₴' }
+    { id: 'disc5',   type: 'pct',     value: 5,  cost: 28,  minOrder: 250, maxDisc: 30,  icon: '🏷️', title: 'Знижка −5%',          sub: 'Від 250 ₴ · до 30 ₴ · 28 балів' },
+    { id: 'flat35',  type: 'flat',    value: 35, cost: 35,  minOrder: 300, maxDisc: 35,  icon: '💸', title: 'Знижка −35 ₴',        sub: 'На замовлення від 300 ₴' },
+    { id: 'freedel', type: 'freedel', value: 0,  cost: 45,  minOrder: 250, maxDisc: 45,  icon: '🛵', title: 'Безкоштовна доставка', sub: 'Стандартна (до 45 ₴) · від 250 ₴' },
+    { id: 'disc10',  type: 'pct',     value: 10, cost: 55,  minOrder: 350, maxDisc: 60,  icon: '🔥', title: 'Знижка −10%',         sub: 'Від 350 ₴ · макс. економія 60 ₴' },
+    { id: 'disc15',  type: 'pct',     value: 15, cost: 85,  minOrder: 450, maxDisc: 100, icon: '⭐', title: 'Знижка −15%',         sub: 'Від 450 ₴ · макс. економія 100 ₴' },
+    { id: 'disc20',  type: 'pct',     value: 20, cost: 120, minOrder: 550, maxDisc: 140, icon: '👑', title: 'Знижка −20% (макс.)', sub: 'Від 550 ₴ · макс. економія 140 ₴' }
   ];
   try {
     Object.keys(localStorage).forEach(function (k) {
@@ -26,6 +26,21 @@
     }
   }
   function num(v) { v = Math.floor(Number(v)); return v > 0 ? v : 0; }
+  function cleanOrderIds(arr) {
+    if (!Array.isArray(arr)) return [];
+    var seen = {}, out = [];
+    for (var i = 0; i < arr.length; i++) {
+      var id = typeof arr[i] === 'string' || typeof arr[i] === 'number' ? String(arr[i]).trim() : '';
+      if (!id || seen[id]) continue;
+      seen[id] = 1;
+      out.push(id);
+      if (out.length >= 100) break;
+    }
+    return out;
+  }
+  function mergeOrderIds(a, b) {
+    return cleanOrderIds((Array.isArray(a) ? a : []).concat(Array.isArray(b) ? b : []));
+  }
   function cleanRewards(arr) {
     if (!Array.isArray(arr)) return [];
     return arr.filter(function (r) { return r && typeof r.id === 'string' && typeof r.offerId === 'string' && SHOP.some(function (x) { return x.id === r.offerId; }); })
@@ -47,7 +62,8 @@
       day: dayNow,
       points: same ? num(s.points) : 0,
       today: same ? Math.min(CAP, num(s.today)) : 0,
-      rewards: cleanRewards(s.rewards)
+      rewards: cleanRewards(s.rewards),
+      creditedOrders: cleanOrderIds(s.creditedOrders)
     };
   }
   function persist(user, s, pushCloud) {
@@ -57,13 +73,14 @@
       window.Cloud.userSave(user, {
         bonusBalance: s.earned,
         bonusDay: s.day,
-        bonusToday: Math.min(5, Math.floor(s.today / 4)),
+        bonusToday: s.today,
         ptsDay: s.day,
         ptsToday: s.today,
         bonusPoints: s.points,
         bonusBest: s.best,
         bonusUnit: 'pts',
-        rewards: s.rewards
+        rewards: s.rewards,
+        creditedOrders: s.creditedOrders
       }).catch(function () {});
     }
   }
@@ -85,10 +102,10 @@
     return { ok: true, disc: Math.min(sum, d), freeDel: false, saved: Math.min(sum, d), need: 0 };
   }
   var Bonus = window.Bonus = {
-    CAP: CAP, PER_PT: PER_PT, PER_UAH: PER_PT, SHOP: SHOP, today: today, calcReward: calcReward,
+    CAP: CAP, PER_PT: PER_PT, PER_UAH: PER_PT, CASHBACK_RATE: CASHBACK_RATE, SHOP: SHOP, today: today, calcReward: calcReward,
     get: function (user) {
       var s = load(user);
-      return { balance: BASE + s.earned, today: s.today, best: s.best, points: s.points, day: s.day, rewards: s.rewards };
+      return { balance: BASE + s.earned, today: s.today, best: s.best, points: s.points, day: s.day, rewards: s.rewards, creditedOrders: s.creditedOrders };
     },
     syncFromCloud: function (user, u) {
       if (!user || !u) return;
@@ -102,7 +119,8 @@
         day: dayNow,
         points: samePts ? Math.max(num(u.bonusPoints), s.points) : s.points,
         today: samePts ? Math.min(CAP, Math.max(cloudPts, s.today)) : s.today,
-        rewards: Array.isArray(u.rewards) ? cleanRewards(u.rewards) : s.rewards
+        rewards: Array.isArray(u.rewards) ? cleanRewards(u.rewards) : s.rewards,
+        creditedOrders: mergeOrderIds(s.creditedOrders, u.creditedOrders)
       };
       persist(user, next, false);
     },
@@ -110,6 +128,18 @@
       var s = load(user);
       s.earned = Math.min(MAX_BALANCE, s.earned + num(n));
       persist(user, s, true);
+    },
+    creditOrder: function (user, orderId, orderTotal) {
+      var oid = orderId !== undefined && orderId !== null ? String(orderId).trim() : '';
+      var total = Number(orderTotal) || 0;
+      if (!user || !oid || total <= 0) return 0;
+      var s = load(user);
+      if (s.creditedOrders.indexOf(oid) !== -1) return 0;
+      var pts = Math.max(1, Math.min(200, Math.round(total * CASHBACK_RATE)));
+      s.earned = Math.min(MAX_BALANCE, s.earned + pts);
+      s.creditedOrders = cleanOrderIds([oid].concat(s.creditedOrders));
+      persist(user, s, true);
+      return pts;
     },
     buyReward: function (user, offerId) {
       var tpl = SHOP.find(function (x) { return x.id === offerId; });
@@ -142,7 +172,7 @@
       persist(user, s, true);
       return true;
     },
-    // Ігрові очки сумуються за день (Europe/Kyiv), до 20 Чіл-балів/день; скидання о 00:00 за Києвом
+    // Ігрові очки сумуються за день (Europe/Kyiv), до 2 Чіл-балів/день; скидання о 00:00 за Києвом
     addRun: function (user, points) {
       var s = load(user), isBest = points > s.best;
       s.points += num(points);
@@ -474,7 +504,7 @@
     function intro() {
       var b = Bonus.get(user);
       show('<h2>ChillGo Runner</h2><p>Тапни або натисни Пробіл, щоб стрибнути. Ще раз у повітрі: подвійний стрибок.</p>' + legend() +
-        '<p class="run-rule"><b>' + PER_PT + ' очок = +1 Чіл-бал</b>, до ' + CAP + ' балів на день (оновлення о 00:00 за Києвом).<br>Обмінюй бали на акції −5%…−20% у Профілі!<br>Сьогодні: ' + b.today + ' з ' + CAP + ' балів · Рекорд: ' + b.best + '</p>' + btn('start', 'Побігли!'));
+        '<p class="run-rule"><b>' + PER_PT + ' очок = +1 Чіл-бал (1 ₴)</b>, до ' + CAP + ' балів на день (оновлення о 00:00 за Києвом).<br>Кешбек 2% за доставлені замовлення · обмін у Профілі!<br>Сьогодні: ' + b.today + ' з ' + CAP + ' балів · Рекорд: ' + b.best + '</p>' + btn('start', 'Побігли!'));
     }
     function start() { reset(); acc = 0; phase = 'play'; show(''); el.classList.add('playing'); cv.focus({ preventScroll: true }); }
     function pause() {
@@ -490,7 +520,7 @@
       phase = 'over'; el.classList.remove('playing'); sfx.over();
       show('<h2>' + (r.isBest && S.points ? 'Новий рекорд!' : 'Забіг завершено') + '</h2><div class="run-big">' + S.points + '<small>очок</small></div>' +
         '<ul class="run-food">' + Object.keys(POINTS).map(function (k) { return '<li>' + window.FoodArt[k] + '<span>× ' + S.got[k] + '</span></li>'; }).join('') + '</ul>' +
-        '<p class="run-rule"><b>' + (r.added ? '+' + r.added + ' Чіл-балів!' : r.today >= CAP ? 'Денний ліміт ' + CAP + ' балів вичерпано' : 'Ще трохи очок до наступного бала') + '</b><br>Баланс: ' + r.balance + ' балів · сьогодні ' + r.today + ' з ' + CAP + '</p>' +
+        '<p class="run-rule"><b>' + (r.added ? '+' + r.added + ' Чіл-балів (+' + r.added + ' ₴)!' : r.today >= CAP ? 'Денний ліміт ' + CAP + ' бали вичерпано' : 'Ще трохи очок до наступного бала') + '</b><br>Баланс: ' + r.balance + ' балів · сьогодні ' + r.today + ' з ' + CAP + '</p>' +
         btn('start', 'Ще раз', false, true) + btn('close', 'Закрити', true));
       // щоб випадковий тап одразу не почав новий забіг
       setTimeout(function () { var b = panel.querySelector('[data-r=start]'); if (b) { b.disabled = false; b.focus({ preventScroll: true }); } }, 500);

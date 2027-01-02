@@ -8,7 +8,7 @@ html,body{overflow-x:clip}
 button,.card,.vblock,.cat-pill,.fchip,.p2-pill,.p2-row{transition:transform .14s ease-out,scale .14s ease-out,background-color .16s ease,box-shadow .16s ease}
 button:active:not(:disabled){scale:.97}
 button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #047857;outline-offset:2px}
-.fx-modal{position:absolute;inset:0;z-index:999;background:rgba(10,20,18,.52);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);display:flex;align-items:flex-end;animation:fxFade .18s ease-out}
+.fx-modal{position:absolute;inset:0;z-index:999;background:rgba(10,20,18,.58);display:flex;align-items:flex-end;animation:fxFade .18s ease-out}
 .fx-modal>div{width:100%;background:#fff;color:#142228;border-radius:24px 24px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom,0px));display:grid;gap:10px;animation:sheet .26s cubic-bezier(.22,1,.36,1)}
 @keyframes fxFade{from{opacity:0}}
 @keyframes sheet{from{translate:0 36px;opacity:.65}}

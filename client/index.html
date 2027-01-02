@@ -17,24 +17,24 @@
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="./css/styles.css?v=20">
-  <link rel="stylesheet" href="./css/shared.css?v=20">
-  <link rel="stylesheet" href="./css/client.css?v=20">
-  <link rel="stylesheet" href="./css/pwa.css?v=20">
-  <link rel="stylesheet" href="./css/light.css?v=20">
-  <link rel="stylesheet" href="./css/fx.css?v=20">
-  <link rel="stylesheet" href="./css/home.css?v=20">
-  <link rel="stylesheet" href="./css/co.css?v=20">
-  <link rel="stylesheet" href="./css/native.css?v=20">
-  <script src="./js/install.js?v=20"></script>
-  <link rel="stylesheet" href="./js/maplibre-gl.css?v=20">
-  <link rel="stylesheet" href="./css/hello.css?v=20">
-  <link rel="stylesheet" href="./css/cat.css?v=20">
-  <link rel="stylesheet" href="./css/support.css?v=20">
-  <link rel="stylesheet" href="./css/loader.css?v=20">
-  <link rel="stylesheet" href="./css/profile.css?v=20">
-  <link rel="stylesheet" href="./css/ambient.css?v=20">
-  <link rel="stylesheet" href="./css/runner.css?v=20">
+  <link rel="stylesheet" href="./css/styles.css?v=21">
+  <link rel="stylesheet" href="./css/shared.css?v=21">
+  <link rel="stylesheet" href="./css/client.css?v=21">
+  <link rel="stylesheet" href="./css/pwa.css?v=21">
+  <link rel="stylesheet" href="./css/light.css?v=21">
+  <link rel="stylesheet" href="./css/fx.css?v=21">
+  <link rel="stylesheet" href="./css/home.css?v=21">
+  <link rel="stylesheet" href="./css/co.css?v=21">
+  <link rel="stylesheet" href="./css/native.css?v=21">
+  <script src="./js/install.js?v=21"></script>
+  <link rel="stylesheet" href="./js/maplibre-gl.css?v=21">
+  <link rel="stylesheet" href="./css/hello.css?v=21">
+  <link rel="stylesheet" href="./css/cat.css?v=21">
+  <link rel="stylesheet" href="./css/support.css?v=21">
+  <link rel="stylesheet" href="./css/loader.css?v=21">
+  <link rel="stylesheet" href="./css/profile.css?v=21">
+  <link rel="stylesheet" href="./css/ambient.css?v=21">
+  <link rel="stylesheet" href="./css/runner.css?v=21">
 </head>
 <body class="pwa-app pwa-client">
   <div id="cg-splash">
@@ -213,6 +213,7 @@
   <script>
     (function () {
       var el = document.getElementById('cg-splash'), started = Date.now(), gone = false;
+      var MIN_MS = 2200, MAX_MS = 2600;
       try {
         var last = Number(sessionStorage.getItem('cg_splash_at') || 0);
         if (last && started - last < 8000) { el.remove(); return; }
@@ -222,18 +223,20 @@
         if (gone) return;
         gone = true;
         el.classList.add('cgs-out');
-        setTimeout(function () { if (el && el.parentNode) el.remove(); }, 300);
+        setTimeout(function () { if (el && el.parentNode) el.remove(); }, 480);
       }
       function schedule() {
         var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        if (reduced) { hide(); return; }
-        requestAnimationFrame(function () { setTimeout(hide, 120); });
+        var wait = reduced ? 350 : Math.max(0, MIN_MS - (Date.now() - started));
+        setTimeout(hide, wait);
       }
       if (document.readyState === 'complete') schedule();
-      else if (document.readyState === 'interactive') { window.addEventListener('load', schedule, { once: true }); setTimeout(hide, 900); }
-      else { document.addEventListener('DOMContentLoaded', function () { requestAnimationFrame(schedule); }, { once: true }); }
+      else {
+        window.addEventListener('load', schedule, { once: true });
+        document.addEventListener('DOMContentLoaded', schedule, { once: true });
+      }
       el.querySelector('button').addEventListener('click', hide);
-      setTimeout(hide, 1400);
+      setTimeout(hide, MAX_MS);
     })();
   </script>
   <div class="shell">
@@ -241,35 +244,35 @@
       <div id="app"></div>
     </div>
   </div>
-  <script src="./js/rivne_geo.js?v=20"></script>
-  <script src="./js/qrcode.js?v=20"></script>
-  <script src="./js/core.js?v=20"></script>
-  <script src="./js/data.js?v=20"></script>
-  <script src="./js/cloud.js?v=20"></script>
-  <script src="./js/chat.js?v=20"></script>
-  <script src="./js/fx.js?v=20"></script>
-  <script src="./js/home.js?v=20"></script>
-  <script src="./js/picker.js?v=20"></script>
-  <script src="./js/maplibre-gl.js?v=20"></script>
-  <script src="./js/livemap.js?v=20"></script>
-  <script src="./js/firebase-config.js?v=20"></script>
-  <script src="./js/policy.js?v=20"></script>
-  <script src="./js/hello.js?v=20"></script>
-  <script src="./js/cat.js?v=20"></script>
-  <script src="./js/support.js?v=20"></script>
-  <script src="./js/loader.js?v=20"></script>
-  <script src="./js/foodart.js?v=20"></script>
-  <script src="./js/runner.js?v=20"></script>
-  <script src="./js/client.js?v=20"></script>
-  <script src="./js/ambient.js?v=20"></script>
-  <script src="./js/cloud-sync.js?v=20"></script>
-  <script src="./js/native.js?v=20"></script>
+  <script src="./js/rivne_geo.js?v=21"></script>
+  <script src="./js/qrcode.js?v=21"></script>
+  <script src="./js/core.js?v=21"></script>
+  <script src="./js/data.js?v=21"></script>
+  <script src="./js/cloud.js?v=21"></script>
+  <script src="./js/chat.js?v=21"></script>
+  <script src="./js/fx.js?v=21"></script>
+  <script src="./js/home.js?v=21"></script>
+  <script src="./js/picker.js?v=21"></script>
+  <script src="./js/maplibre-gl.js?v=21"></script>
+  <script src="./js/livemap.js?v=21"></script>
+  <script src="./js/firebase-config.js?v=21"></script>
+  <script src="./js/policy.js?v=21"></script>
+  <script src="./js/hello.js?v=21"></script>
+  <script src="./js/cat.js?v=21"></script>
+  <script src="./js/support.js?v=21"></script>
+  <script src="./js/loader.js?v=21"></script>
+  <script src="./js/foodart.js?v=21"></script>
+  <script src="./js/runner.js?v=21"></script>
+  <script src="./js/client.js?v=21"></script>
+  <script src="./js/ambient.js?v=21"></script>
+  <script src="./js/cloud-sync.js?v=21"></script>
+  <script src="./js/native.js?v=21"></script>
   <script>
     (function () {
       'use strict';
       if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('./sw.js?v=20', { scope: './' }).then(function (reg) {
+          navigator.serviceWorker.register('./sw.js?v=21', { scope: './' }).then(function (reg) {
             reg.update().catch(function () {});
           }).catch(function () {});
         });

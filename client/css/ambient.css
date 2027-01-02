@@ -9,8 +9,6 @@
 
 .amb-outer .amb-dot b{background:radial-gradient(circle,#fff 0 28%,rgba(190,240,255,.55) 48%,transparent 72%)}
 .amb-outer .amb-flake b{color:#e8fbff}
-.amb-outer .amb-flake svg{filter:drop-shadow(0 0 4px rgba(170,235,255,.8))}
-.amb-outer .amb-food svg{filter:drop-shadow(0 6px 10px rgba(0,0,0,.35)) drop-shadow(0 0 12px rgba(167,243,208,.35))}
 
 @keyframes amb-fall{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,calc(100% + 90px),0)}}
 @keyframes amb-sway{from{transform:translate3d(-14px,0,0) rotate(-25deg)}to{transform:translate3d(14px,0,0) rotate(35deg)}}
@@ -31,6 +29,6 @@ html body.pwa-client .phone{background:#F5F6F8;isolation:isolate}
 /* світло-сірі екрани прозорі; оплата, трекінг, кошик і вхід лишаються суцільними */
 .phone>#app>.scroll:not(.pay),.phone>#app>.page:not(.co),.phone>#app>.page:not(.co)>.scroll{background:transparent}
 
-/* під час гри фон не витрачає кадри */
-.game-on .amb i,.game-on .amb b{animation-play-state:paused}
+/* під час гри або прокручування фон не витрачає кадри */
+.game-on .amb i,.game-on .amb b,.scrolling .amb i,.scrolling .amb b{animation-play-state:paused}
 @media (prefers-reduced-motion:reduce){.amb{display:none}}

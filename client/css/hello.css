@@ -32,6 +32,9 @@
 .hello-btn-google:active,.hello-btn-tg:active{transform:scale(.98)}
 .hello-btn-google:disabled,.hello-btn-tg:disabled{opacity:.6;cursor:not-allowed}
 .hello-hint{text-align:center;font-size:12.5px;color:#4a5e57;margin:10px 0 0;line-height:1.45}
+.hello-legal{text-align:center;font-size:11.5px;color:#6b7280;margin:14px 2px 0;line-height:1.5}
+.hello-legal-lnk{border:0;background:none;padding:0;margin:0;color:#4b5563;font:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.hello-legal-lnk:hover,.hello-legal-lnk:focus-visible{color:#047857}
 .hello-or{display:flex;align-items:center;gap:10px;margin:12px 0 4px;color:#9ca3af;font-size:12px;font-weight:600}
 .hello-or::before,.hello-or::after{content:"";flex:1;height:1px;background:#e5e7eb}
 .hello-chip{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:#ecfdf5;border:1px solid #a7f3d0;margin:10px 0 4px}

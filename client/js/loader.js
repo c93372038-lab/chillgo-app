@@ -25,11 +25,12 @@
   };
 
   // Image skeletons; each URL is shown only until its first load
-  var seen = {};
-  function watch() {
+  var seen = {}, watchRaf = 0;
+  function watchNow() {
+    watchRaf = 0;
     app.querySelectorAll('img').forEach(function (img) {
       var src = img.getAttribute('src');
-      if (img.ldSeen || seen[src]) return;
+      if (img.ldSeen || seen[src] || img.getAttribute('loading') === 'lazy') return;
       img.ldSeen = true;
       if (img.complete) return;
       var card = img.closest('.vfeed>*, .dish, .hdish');
@@ -44,26 +45,11 @@
       img.addEventListener('error', end);
     });
   }
+  function watch() {
+    if (!watchRaf) watchRaf = requestAnimationFrame(watchNow);
+  }
   new MutationObserver(watch).observe(app, { childList: true, subtree: true });
-  watch();
-
-  // "Get code" button: the code is generated locally, so show a short busy state
-  var replay = false;
-  document.addEventListener('submit', function (e) {
-    var form = e.target;
-    if (replay || !form.closest('.hello-card') || !form.requestSubmit) return;
-    var name = form.querySelector('#hi-name'), phone = form.querySelector('#hi-phone'), btn = form.querySelector('button.main');
-    if (!btn || !name || !name.value.trim() || !phone || phone.value.replace(/\D/g, '').length < 9) return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    if (btn.disabled) return;
-    var label = btn.textContent;
-    btn.disabled = true; btn.classList.add('ld-btn'); btn.textContent = 'Отримуємо код...'; start();
-    setTimeout(function () {
-      btn.disabled = false; btn.classList.remove('ld-btn'); btn.textContent = label; done();
-      replay = true; form.requestSubmit(); replay = false;
-    }, 180);
-  }, true);
+  watchNow();
 
   window.Loader = {
     start: start,

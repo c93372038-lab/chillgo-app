@@ -8,7 +8,7 @@
   function rnd(i, salt) { var x = Math.sin(i * 127.1 + salt * 311.7) * 43758.5453; return x - Math.floor(x); }
   function item(cls, vars, inner) { return '<i class="' + cls + '" style="' + style(vars) + '"><b>' + inner + '</b></i>'; }
   function layer(outer) {
-    var html = '', i, t, snow = outer ? 54 : 20, food = outer ? 15 : 6;
+    var html = '', i, t, snow = outer ? 36 : 8, food = outer ? 10 : 3;
     for (i = 0; i < food; i++) {
       t = 22 + rnd(i, 1) * 18;
       // по черзі ліворуч і праворуч, щоб на широкому екрані їжа не ховалась за застосунком

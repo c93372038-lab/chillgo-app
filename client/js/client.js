@@ -140,17 +140,26 @@
   const HAS_PLUS = { v1: true, v3: true };
   const DISC_MAP = {}; // лише справжні знижки, які враховуються в ціні
 
+  const venueCardCache = new Map();
   function venueFeedBlock(v) {
     const open = v.work === 'open';
     const plus = !!HAS_PLUS[v.id];
     const disc = DISC_MAP[v.id];
+    const freeNow = isFreeLoyaltyDelivery();
+    const dishes = v.menu.slice(0, 6);
+    const cacheKey = [
+      v.id, v.name, v.work, v.fee, v.eta, v.rating, v.reviews, v.photo,
+      ui.tab, freeNow ? 1 : 0, disc || '',
+      dishes.map((d) => d.id + ':' + d.price + ':' + d.photo + ':' + d.name).join(',')
+    ].join('|');
+    const cached = venueCardCache.get(cacheKey);
+    if (cached) return cached;
     const statusTxt = !open
       ? (v.work === 'pause' ? 'Лише передзамовлення' : 'Тимчасово закрито')
       : (v.eta + ' хв · ' + feeHtml(v.fee));
-    const dishes = v.menu.slice(0, 6);
-    return '<div class="vblock">' +
+    const html = '<div class="vblock">' +
       '<div class="vblock-head" data-act="openVenue" data-id="' + v.id + '">' +
-        '<div class="vthumb ' + (open ? '' : 'dim') + '"><img src="' + E.foodImg(v.photo) + '" alt="">' +
+        '<div class="vthumb ' + (open ? '' : 'dim') + '"><img src="' + E.foodImg(v.photo) + '" alt="" loading="lazy" decoding="async">' +
           (open ? '' : '<span class="vthumb-ov">' + (v.work === 'pause' ? cico('calendar', 18) : icon('lock', 17)) + '</span>') +
         '</div>' +
         '<div class="vblock-meta">' +
@@ -165,7 +174,7 @@
       (dishes.length ? '<div class="vdishes" data-keep="vd_' + v.id + '">' +
         dishes.map((d) =>
           '<div class="hdish" data-act="openVenueDish" data-vid="' + v.id + '" data-did="' + d.id + '">' +
-            '<div class="hdish-img"><img src="' + E.foodImg(d.photo) + '" alt="">' +
+            '<div class="hdish-img"><img src="' + E.foodImg(d.photo) + '" alt="" loading="lazy" decoding="async">' +
               (disc ? '<span class="disc-pill">' + disc + '</span>' : '') +
             '</div>' +
             '<div class="hdish-price">' + fmt(d.price) + '</div>' +
@@ -174,6 +183,9 @@
         ).join('') +
       '</div>' : '') +
     '</div>';
+    if (venueCardCache.size > 120) venueCardCache.clear();
+    venueCardCache.set(cacheKey, html);
+    return html;
   }
 
   /* ==========================================================================
@@ -249,7 +261,7 @@
           (ui.q ? '<button class="s-btn" data-act="clearQ" aria-label="Очистити">' + icon('x', 18) + '</button>' : '<button class="s-btn" data-act="tab" data-id="search" aria-label="Фільтри">' + cico('sliders', 20) + '</button>') +
         '</div>' +
       '</header>' +
-      (ui.q ? '' : '<div class="promo"><div><b>Грай і заробляй до 5 ₴/день</b><small>Бонуси оновлюються о 00:00 за Києвом · діють промокоди</small><button data-act="toFeed">Обрати заклад</button></div><div data-cat="home"></div></div>') +
+      (ui.q ? '' : '<div class="promo"><div><b>Грай і заробляй до 2 Чіл-балів/день</b><small>1 бал = 1 ₴ · кешбек 2% із замовлень · оновлення о 00:00</small><button data-act="game">Грати зараз</button></div><div data-cat="home"></div></div>') +
       '<div class="bf-h2"><span>Що шукаєш?</span></div>' +
       '<div class="cat-grid-scroll" data-keep="cats">' +
         HOME_CATS.map((c) =>
@@ -349,7 +361,7 @@
     return '<div class="modal-backdrop" data-act="closeDish">' +
       '<div class="dish-sheet" data-act="noop">' +
         '<div class="sheet-grab"></div>' +
-        '<div class="ds-photo"><img src="' + E.foodImg(d.photo) + '" alt=""><button class="glass-btn ds-close" data-act="closeDish" aria-label="Закрити">' + icon('x', 18) + '</button></div>' +
+        '<div class="ds-photo"><img src="' + E.foodImg(d.photo) + '" alt="" loading="lazy" decoding="async"><button class="glass-btn ds-close" data-act="closeDish" aria-label="Закрити">' + icon('x', 18) + '</button></div>' +
         '<h2>' + esc(d.name) + '</h2><p class="muted small" style="margin-top:4px">' + esc(d.desc) + '</p>' +
         '<div class="fw7" style="margin-top:16px;font-size:14.5px">Доповнення</div>' +
         '<label class="ds-opt" data-act="toggleOpt" data-p="25"><span>Фірмовий соус (+25,00 ₴)</span><input type="checkbox" ' + (ui.dishModal.s25 ? 'checked' : '') + ' readonly></label>' +
@@ -377,7 +389,7 @@
 
     return '<div class="scroll" data-keep="venue">' +
       '<div class="vhero">' +
-        '<img src="' + E.foodImg(v.photo) + '" alt="">' +
+        '<img src="' + E.foodImg(v.photo) + '" alt="" decoding="async">' +
         '<div class="vhero-bar">' +
           '<button class="glass-btn" data-act="back" aria-label="Назад">' + icon('left', 21) + '</button>' +
           '<div class="vhero-right">' +
@@ -407,7 +419,7 @@
           popular.map((d) => {
             const q = inCart[d.id] || 0, can = open && d.stock;
             return '<div class="pop-card" ' + (can ? 'data-act="openDish" data-id="' + d.id + '"' : '') + '>' +
-              '<div class="pop-card-img"><img src="' + E.foodImg(d.photo) + '" alt=""><span class="pop-pill">Популярне</span>' +
+              '<div class="pop-card-img"><img src="' + E.foodImg(d.photo) + '" alt="" loading="lazy" decoding="async"><span class="pop-pill">Популярне</span>' +
                 (can ? '<button class="add-circle ' + (q ? 'has-qty' : '') + '" data-act="inc" data-id="' + d.id + '" aria-label="Додати">' + (q ? q : icon('plus', 19)) + '</button>' : '') +
               '</div>' +
               '<div class="hdish-price">' + fmt(d.price) + '</div>' +
@@ -429,7 +441,7 @@
                 '<p>' + esc(d.desc) + '</p>' +
                 '<div class="dish-price">' + fmt(d.price) + '</div>' +
               '</div>' +
-              '<div class="dphoto"><img src="' + E.foodImg(d.photo) + '" alt="">' +
+              '<div class="dphoto"><img src="' + E.foodImg(d.photo) + '" alt="" loading="lazy" decoding="async">' +
                 (!d.stock ? '<span class="soldout">Немає</span>' : (can ? (q ? '<div class="stepper"><button data-act="dec" data-id="' + d.id + '">' + icon('minus', 14) + '</button><b>' + q + '</b><button data-act="inc" data-id="' + d.id + '">' + icon('plus', 14) + '</button></div>' : '<button class="add-circle" data-act="inc" data-id="' + d.id + '" aria-label="Додати">' + icon('plus', 18) + '</button>') : '')) +
               '</div>' +
             '</div>';
@@ -480,18 +492,22 @@
     return '<div class="cartbar"><button class="btn btn-green btn-lg btn-block" data-act="openCart"><span class="cart-pill-cnt">' + n + '</span><span class="cart-pill-mid">Переглянути кошик</span><b>' + fmt(cartSum()) + '</b></button></div>';
   }
 
+  function isFreeLoyaltyDelivery() {
+    const d = doneCount();
+    return d === 0 || (d >= 10 && d % 10 === 0);
+  }
   function checkoutState() {
     const s = S(), v = venueById(ui.cart.venueId);
     const inZone = !ui.addr.none && E.Dispatch.inZone(s, ui.addr);
     const open = v && v.work === 'open' && v.status === 'approved';
-    const free = doneCount() > 0 && doneCount() % 5 === 0;
-    return { v: v, inZone: inZone, open: open, sum: cartSum(), fee: v && !free ? v.fee : 0 };
+    const free = isFreeLoyaltyDelivery();
+    return { v: v, inZone: inZone, open: open, sum: cartSum(), fee: v && !free ? v.fee : 0, baseFee: v ? v.fee : 0, free: free };
   }
 
   const SERVICE = 0.1, FREE_FROM = 500;
   const flagKey = () => 'hasCompletedFirstOrder:' + userKey();
-  const freeFirst = () => false;
-  const feeHtml = (fee) => fmt(fee);
+  const freeFirst = () => doneCount() === 0;
+  const feeHtml = (fee) => isFreeLoyaltyDelivery() ? '<span class="ff">0 ₴</span> <s class="ff-old">' + fmt(fee) + '</s>' : fmt(fee);
   const isFirstOrder = () => !!ui.session && !S().orders.some((o) => isMyOrder(o) && !/cancel|reject/.test(o.status));
   function activeReward() {
     const uKey = userKey();
@@ -522,8 +538,8 @@
     }
     const disc = dealDisc + offerDisc;
     const service = Math.round((c.sum - disc) * SERVICE);
-    const std = (c.sum - disc >= FREE_FROM || freeByReward) ? 0 : c.fee;
-    const fee = ui.speed === 'fast' ? (freeByReward ? 30 : c.fee + 30) : std;
+    const std = (c.sum - disc >= FREE_FROM || freeByReward || c.free) ? 0 : c.fee;
+    const fee = ui.speed === 'fast' ? ((freeByReward || c.free) ? 30 : c.fee + 30) : std;
     return Object.assign(c, {
       disc: disc, dealDisc: dealDisc, offerDisc: offerDisc, offerLabel: offerLabel,
       freeByReward: freeByReward, reward: rw, rewardOk: rwRes.ok, rewardNeed: rewardNeed,
@@ -554,17 +570,17 @@
         }).join('') + '</div>'
       : '';
     return '<div class="page co"><div class="pg-head"><button class="icon-btn" data-act="back">' + icon('left') + '</button><h2>' + esc(c.v.name) + '</h2><button class="icon-btn" data-act="clearCart" aria-label="Очистити">🗑</button></div><div class="scroll" data-keep="co">' +
-      '<section>' + lines.map((l) => '<div class="co-line"><img src="' + E.foodImg(l.d.photo) + '" alt=""><div class="grow"><b>' + esc(l.d.name) + '</b><small>' + esc(l.d.desc || '') + '</small><b>' + fmt(l.d.price) + '</b></div><div class="co-step"><button data-act="dec" data-id="' + l.d.id + '">−</button><b>' + l.qty + '</b><button data-act="inc" data-id="' + l.d.id + '">+</button></div></div>').join('') +
+      '<section>' + lines.map((l) => '<div class="co-line"><img src="' + E.foodImg(l.d.photo) + '" alt="" loading="lazy" decoding="async"><div class="grow"><b>' + esc(l.d.name) + '</b><small>' + esc(l.d.desc || '') + '</small><b>' + fmt(l.d.price) + '</b></div><div class="co-step"><button data-act="dec" data-id="' + l.d.id + '">−</button><b>' + l.qty + '</b><button data-act="inc" data-id="' + l.d.id + '">+</button></div></div>').join('') +
         '<button class="co-more" data-act="openVenue" data-id="' + c.v.id + '">+ Додати ще</button>' +
-        (up.length ? '<h3>Часто замовляють</h3><div class="co-up">' + up.map((d) => '<div><div class="co-pic"><img src="' + E.foodImg(d.photo) + '" alt=""><em>−20%</em><button data-act="deal" data-id="' + d.id + '">+</button></div><b>' + fmt(d.price * 0.8) + '</b> <s>' + fmt(d.price) + '</s><small>' + esc(d.name) + '</small></div>').join('') + '</div>' : '') + '</section>' +
-      '<section><h3>Доставка чи самовивіз?</h3>' + radio('fast', 'Пріоритетна доставка', '10–25 хв', c.freeByReward ? 30 : c.fee + 30, 'Прямо до тебе') + radio('std', 'Стандартна доставка', '15–30 хв', c.std) + '<div class="co-radio off"><span><b>Самовивіз</b><small>Поки недоступний</small></span><b>' + fmt(0) + '</b><i></i></div></section>' +
+        (up.length ? '<h3>Часто замовляють</h3><div class="co-up">' + up.map((d) => '<div><div class="co-pic"><img src="' + E.foodImg(d.photo) + '" alt="" loading="lazy" decoding="async"><em>−20%</em><button data-act="deal" data-id="' + d.id + '">+</button></div><b>' + fmt(d.price * 0.8) + '</b> <s>' + fmt(d.price) + '</s><small>' + esc(d.name) + '</small></div>').join('') + '</div>' : '') + '</section>' +
+      '<section><h3>Доставка чи самовивіз?</h3>' + radio('fast', 'Пріоритетна доставка', '10–25 хв', (c.freeByReward || c.free) ? 30 : c.fee + 30, 'Прямо до тебе') + radio('std', 'Стандартна доставка', '15–30 хв', c.std) + '<div class="co-radio off"><span><b>Самовивіз</b><small>Поки недоступний</small></span><b>' + fmt(0) + '</b><i></i></div></section>' +
       '<section>' + rwHtml + '<div class="co-promo"><input id="promo" placeholder="Промокод (напр. ПЕРШИЙ)" aria-label="Промокод" autocapitalize="characters" value="' + esc(ui.promo ? ui.promo.code : '') + '"><button class="btn btn-soft btn-sm" data-act="' + (ui.promo ? 'clearPromo' : 'applyPromo') + '">' + (ui.promo ? 'Прибрати ×' : 'Застосувати') + '</button></div>' +
         (c.reward && !c.rewardOk ? '<p class="co-err" style="margin:6px 0">Для «' + esc(c.reward.title) + '» додайте ще ' + fmt(c.rewardNeed) + '</p>' : '') +
         sum('<b>Разом</b>', '<b>' + fmt(c.sum) + '</b>') +
         (c.dealDisc ? sum('Знижка на доп. страви (−20%)', '−' + fmt(c.dealDisc)) : '') +
         (c.offerDisc ? sum(esc(c.offerLabel), '−' + fmt(c.offerDisc)) : (c.freeByReward ? sum(esc(c.offerLabel), '0 ₴') : '')) +
         sum('Сервісний збір (10%)', fmt(c.service)) + sum('Доставка', fmt(c.del)) +
-        '<div class="co-free">' + (c.freeByReward ? 'Безкоштовна доставка за акцією Чіл-балів ✓' : c.sum - c.disc >= FREE_FROM ? 'Стандартна доставка безкоштовна' : 'Ще ' + fmt(FREE_FROM - c.sum + c.disc) + ' до безкоштовної доставки') + '</div>' + sum('<b>Всього</b>', '<b>' + fmt(c.total) + '</b>') + '</section>' +
+        '<div class="co-free">' + (c.free ? (doneCount() === 0 ? 'Перша доставка безкоштовна! ✓' : 'Кожна 10-та доставка безкоштовна! ✓') : c.freeByReward ? 'Безкоштовна доставка за акцією Чіл-балів ✓' : c.sum - c.disc >= FREE_FROM ? 'Стандартна доставка безкоштовна' : 'Ще ' + fmt(FREE_FROM - c.sum + c.disc) + ' до безкоштовної доставки') + '</div>' + sum('<b>Всього</b>', '<b>' + fmt(c.total) + '</b>') + '</section>' +
       '<section><button class="co-addr" data-act="pickMap">📍 ' + esc(ui.addr.street) + ' ›</button>' + (ui.addr.none ? '' : '<div class="co-map"><div data-mapslot="co"></div><button data-act="pickMap">Змінити точку</button></div>') + (!ui.addr.none && !c.inZone ? '<p class="co-err">Ця адреса поза межами зони доставки ChillGo</p>' : '') +
         '<div class="co-phone-box">' +
           '<label class="co-lbl" for="co_phone">Номер телефону для доставки <em>*</em></label>' +
@@ -761,8 +777,8 @@
       (failed ? '<p class="muted">' + esc(o.reason || '') + '</p>' : '<div class="pbar">' + bars + '</div><div class="steps">' + steps.map((st, i) => '<div class="step ' + (i < idx || o.status === 'delivered' ? 'done' : (i === idx ? 'cur' : '')) + '"><span class="dot">' + (i < idx || o.status === 'delivered' ? icon('check', 14) : '') + '</span><div><b>' + st[0] + '</b><small>' + st[1] + '</small></div></div>').join('') + '</div>') +
       (courier && !failed && o.status !== 'delivered' ? courierCard(o, courier) : '') +
       (o.payment === 'cash' && !failed && o.status !== 'delivered' ? '<div class="cash-banner">' + icon('cash', 22) + '<div><b>Замовлення за готівку</b><br>Підготуй ' + fmt(o.total) + ' для кур’єра</div></div>' : '') +
-      '<div class="card block"><div class="row"><div class="photo-sm"><img src="' + E.foodImg(v.photo) + '" alt=""></div><div class="grow"><b>' + esc(v.name) + '</b><div class="muted small">' + esc(v.address) + '</div></div><a class="icon-btn" href="tel:' + esc(v.phone.replace(/\s/g, '')) + '">' + icon('phone', 18) + '</a></div>' +
-      o.items.map((i) => '<div class="line"><img src="' + E.foodImg(i.photo) + '" alt=""><div class="grow"><b>' + esc(i.name) + '</b><div class="muted small">' + i.qty + ' × ' + fmt(i.price) + '</div></div><b>' + fmt(i.qty * i.price) + '</b></div>').join('') +
+      '<div class="card block"><div class="row"><div class="photo-sm"><img loading="lazy" decoding="async" src="' + E.foodImg(v.photo) + '" alt=""></div><div class="grow"><b>' + esc(v.name) + '</b><div class="muted small">' + esc(v.address) + '</div></div><a class="icon-btn" href="tel:' + esc(v.phone.replace(/\s/g, '')) + '">' + icon('phone', 18) + '</a></div>' +
+      o.items.map((i) => '<div class="line"><img loading="lazy" decoding="async" src="' + E.foodImg(i.photo) + '" alt=""><div class="grow"><b>' + esc(i.name) + '</b><div class="muted small">' + i.qty + ' × ' + fmt(i.price) + '</div></div><b>' + fmt(i.qty * i.price) + '</b></div>').join('') +
       '<div class="row between total"><span>Разом (доставка ' + fmt(o.fee) + ')</span><span>' + fmt(o.total) + '</span></div></div>' +
       (o.status === 'confirm' || o.status === 'pay_check' || (o.status === 'new' && !o.paid) ? '<button class="btn btn-red-soft btn-block" data-act="cancel" data-id="' + o.id + '">Скасувати замовлення</button>' : '') +
       (o.status === 'delivered' || failed ? '<button class="btn btn-green btn-block" data-act="goHome">На головну</button>' : '') +
@@ -787,7 +803,7 @@
     return '<div class="scroll pad" data-keep="orders"><h1 class="big">Замовлення</h1>' +
       (list.length ? list.map((o) => {
         const v = venueById(o.venueId);
-        return '<div class="card block oitem" data-act="track" data-id="' + o.id + '"><div class="photo-sm"><img src="' + E.foodImg(v.photo) + '" alt=""></div><div class="grow"><b>' + esc(v.name) + '</b><div class="muted small">№' + o.id + ' · ' + hhmm(o.createdAt) + ' · ' + fmt(o.total) + '</div></div><span class="chip ' + (o.status === 'delivered' ? 'green' : (o.status === 'rejected' || o.status === 'cancelled' ? 'red' : 'orange')) + '">' + (labels[o.status] || 'В обробці') + '</span>' + (o.status !== 'delivered' ? '' : o.rated ? '<span class="rt-done">Оцінено ★</span>' : '<button class="rt-open" data-act="rate" data-id="' + o.id + '">Оцінити замовлення</button>') + '</div>';
+        return '<div class="card block oitem" data-act="track" data-id="' + o.id + '"><div class="photo-sm"><img loading="lazy" decoding="async" src="' + E.foodImg(v.photo) + '" alt=""></div><div class="grow"><b>' + esc(v.name) + '</b><div class="muted small">№' + o.id + ' · ' + hhmm(o.createdAt) + ' · ' + fmt(o.total) + '</div></div><span class="chip ' + (o.status === 'delivered' ? 'green' : (o.status === 'rejected' || o.status === 'cancelled' ? 'red' : 'orange')) + '">' + (labels[o.status] || 'В обробці') + '</span>' + (o.status !== 'delivered' ? '' : o.rated ? '<span class="rt-done">Оцінено ★</span>' : '<button class="rt-open" data-act="rate" data-id="' + o.id + '">Оцінити замовлення</button>') + '</div>';
       }).join('') : '<div class="empty"><div data-cat="empty"></div><p>У вас ще немає замовлень</p><button class="btn btn-green btn-sm" data-act="goHome">Обрати страви</button></div>') +
       '<div style="height:88px"></div></div>';
   }
@@ -811,9 +827,16 @@
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>',
     shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/>'
   };
-  const gameCard = () => '<button type="button" class="run-card" data-act="game"><i>' + window.FoodArt.burger + '</i><span><b>🎮 Міні-гра: ChillGo Runner</b><small>Збирай до 20 Чіл-балів/день на знижки −5%…−20%</small></span><em>›</em></button>';
+  const gameCard = () => '<button type="button" class="run-card" data-act="game"><i>' + window.FoodArt.burger + '</i><span><b>🎮 Міні-гра: ChillGo Runner</b><small>До 2 балів/день (1 бал = 1 ₴) + 2% кешбек із замовлень</small></span><em>›</em></button>';
   function screenProfile() {
-    const u = ui.session, n = doneCount() % 5, free = doneCount() > 0 && n === 0;
+    const u = ui.session, completed = doneCount();
+    const isFirstFree = completed === 0;
+    const step10 = completed % 10;
+    const isTenthFree = completed >= 10 && step10 === 0;
+    const lvText = isFirstFree
+      ? 'Перша доставка безкоштовна! Замовляй зараз'
+      : (isTenthFree ? '10 з 10 — наступна доставка безкоштовна!' : step10 + ' з 10 замовлень до безкоштовної доставки');
+    const lvPct = isFirstFree || isTenthFree ? 100 : step10 * 10;
     const uKey = userKey();
     const bn = window.Bonus.get(uKey);
     const rwCnt = (bn.rewards || []).length;
@@ -825,10 +848,10 @@
     const row = (act, i, title, val, msg) => '<button class="p2-row"' + attr(act, msg) + '>' + sv(PI[i]) + '<span>' + title + '</span><small>' + val + '</small>' + sv(PI.right, 14) + '</button>';
     return '<div class="scroll p2" data-keep="profile">' +
       '<div class="p2-top"><button data-act="tab" data-id="home" aria-label="Назад">' + sv(PI.back, 22) + '</button><h2>Профіль</h2><button data-act="sync" aria-label="Синхронізація Firebase">' + sv(PI.gear, 22) + '</button></div>' +
-      '<div class="p2-hero"><div class="p2-who"><div class="p2-ava">' + esc((u.name || 'Г')[0]) + '<em>VIP</em></div><div><h1>' + esc(u.name) + ' <i>✓</i></h1><p>' + subLine + '</p></div></div>' +
+      '<div class="p2-hero"><div class="p2-who"><div class="p2-ava">' + esc((u.name || 'Г')[0]) + '</div><div><h1>' + esc(u.name) + ' <i>✓</i></h1><p>' + subLine + '</p></div></div>' +
       '<button class="p2-bonus"' + attr('profBonus') + '><span><small>Чіл-бали' + (rwCnt ? ' · ' + rwCnt + ' акц.' : '') + '</small><b>✨ ' + bn.balance + ' балів</b></span><span>Магазин ' + sv(PI.right, 14) + '</span></button></div>' +
       gameCard() +
-      '<div class="p2-card p2-lv"><div><b>Рівень гурмана</b><small>' + (free ? 'Наступна доставка безкоштовна' : n + ' з 5 замовлень до безкоштовної доставки') + '</small><div class="p2-bar"><u style="width:' + (free ? 100 : n * 20) + '%"></u></div></div><div class="p2-gift">' + sv(PI.gift, 32) + '<small>+ подарунок</small></div></div>' +
+      '<div class="p2-card p2-lv"><div><b>Рівень гурмана</b><small>' + lvText + '</small><div class="p2-bar"><u style="width:' + lvPct + '%"></u></div></div><div class="p2-gift">' + sv(PI.gift, 32) + '<small>+ подарунок</small></div></div>' +
       '<div class="p2-grid">' + pill('profAddr', 'pin', 'Мої адреси') + pill('favJump', 'heart', 'Обране') + pill('profPromo', 'ticket', 'Промокоди') + pill('invite', 'gift', 'Запросити друга') + '</div>' +
       '<div class="p2-card"><h3>Мій акаунт</h3>' + row('editName', 'user', 'Ім’я', esc(u.name)) + row('profPhone', 'phone', 'Телефон для доставки', esc(phoneLabel)) + row('editEmail', 'mail', 'Пошта', esc(u.email || 'не вказана')) + row('profPay', 'card', 'Спосіб оплати', ui.payment === 'transfer' ? 'Переказ (QR)' : 'Готівка') + '</div>' +
       '<div class="p2-card"><h3>Допомога</h3>' + row('support', 'chat', 'Підтримка', 'AI-підтримка 24/7') + row('profPolicy', 'shield', 'Політика та умови', window.ChillPolicy && window.ChillPolicy.isAccepted() ? 'Прийнято ✓' : 'Ознайомитись') + row('profAbout', 'info', 'Про додаток', 'ChillGo v2.4') + '</div>' +
@@ -857,7 +880,10 @@
     const s = S();
     const o = ui.screen === 'track' ? s.orders.find((x) => x.id === ui.trackId) : null;
     const c = o && o.courierId ? s.couriers.find((x) => x.id === o.courierId) : null;
-    return JSON.stringify([ui.screen, ui.tab, ui.theme, s.venues, s.zone, myOrders(), c ? [c.lat, c.lng] : null]);
+    const vSig = s.venues.map((v) => v.id + ':' + (v.open !== false ? 1 : 0) + ':' + (v.work ? 1 : 0) + ':' + (v.fee || 0) + ':' + (v.eta || 0) + ':' + (v.rating || 0) + ':' + ((v.menu && v.menu.length) || 0)).join(',');
+    const oSig = myOrders().map((x) => x.id + ':' + x.status + ':' + (x.paid ? 1 : 0) + ':' + (x.rated ? 1 : 0) + ':' + (x.courierId || '') + ':' + (x.courierStage || '') + ':' + (x.courierLocation ? Math.round(x.courierLocation.lat * 1000) + '_' + Math.round(x.courierLocation.lng * 1000) : '')).join(',');
+    const zLen = Array.isArray(s.zone) ? s.zone.length : (s.zone && s.zone.points ? s.zone.points.length : 0);
+    return [ui.screen, ui.tab, ui.theme, vSig, zLen, oSig, c ? Math.round(c.lat * 1000) + '_' + Math.round(c.lng * 1000) : ''].join('|');
   }
   function draw() {
     lastSig = currentSig();
@@ -1077,11 +1103,10 @@
         });
     },
     invite() {
-      const url = location.href.split('#')[0];
-      const copy = () => navigator.clipboard ? navigator.clipboard.writeText(url).then(() => UI.toast('Посилання скопійовано', 'ok'), () => UI.toast('Не вдалося скопіювати', 'err')) : UI.toast('Не вдалося скопіювати', 'err');
-      drawer('Запросити друга', empty('gift', 'Поділіться ChillGo', 'Надішліть другові посилання на додаток.') +
-        '<div class="p2-link">' + esc(url) + '</div>' + (navigator.share ? cta('share', 'Поділитися') : '') + cta('copy', 'Скопіювати посилання', !!navigator.share),
-        (k) => { if (k === 'share') navigator.share({ title: 'ChillGo', url: url }).catch((e) => { if (e.name !== 'AbortError') copy(); }); else copy(); });
+      drawer('Запросити друга',
+        empty('gift', 'Запрошення друзів', 'Функція в розробці. Скоро ви зможете запрошувати друзів та отримувати бонуси!') +
+        cta('ok', 'Зрозуміло'),
+        (_k, _id, close) => close());
     },
     profPay() {
       drawer('Спосіб оплати', opt('transfer', '', 'Переказ з банку (QR)', 'Оплата в додатку вашого банку', ui.payment === 'transfer') +
@@ -1113,9 +1138,9 @@
         }).join('') + '</div>';
       drawer('Чіл-бали та акції',
         '<div class="p2-big">✨ ' + b.balance + '</div>' +
-        '<div class="rw-sub">Чіл-балів на балансі · старт завжди 0</div>' +
+        '<div class="rw-sub">1 Чіл-бал = 1 ₴ · кешбек 2% за доставлені замовлення</div>' +
         '<div class="rw-prog"><i style="width:' + pctToday + '%"></i></div>' +
-        note('Сьогодні у грі: <b>' + b.today + ' з ' + window.Bonus.CAP + ' балів</b> (ліміт оновлюється о 00:00 за Києвом). Одночасно діє <b>1 акція</b> (до −20%) — промокоди не сумуються.') +
+        note('Сьогодні у грі: <b>' + b.today + ' з ' + window.Bonus.CAP + ' балів</b> (ліміт оновлюється о 00:00 за Києвом). За кожне доставлене замовлення нараховується <b>2% кешбеку</b>. Одночасно діє <b>1 акція</b> (до −20%) — промокоди не сумуються.') +
         ownHtml + shopHtml +
         cta('game', 'Грати в ChillGo Runner (+бали)') +
         cta('ok', 'Закрити', true),
@@ -1490,9 +1515,51 @@
     };
     document.querySelector('.phone').appendChild(d);
   }
+  /* ---------- Кешбек 2% за доставлені замовлення + оптимізація скролу ---------- */
+  function creditDeliveredCashback() {
+    if (!window.Bonus || typeof window.Bonus.creditOrder !== 'function' || !ui.session) return 0;
+    const uKey = userKey();
+    if (!uKey) return 0;
+    let awarded = 0;
+    let lastId = '';
+    myOrders().forEach((o) => {
+      if (o && o.status === 'delivered' && Number(o.total) > 0) {
+        const pts = window.Bonus.creditOrder(uKey, o.id, o.total);
+        if (pts > 0) { awarded += pts; lastId = o.id; }
+      }
+    });
+    if (awarded > 0) {
+      UI.toast('+' + awarded + ' Чіл-балів (2% кешбек' + (lastId ? ' за №' + lastId : '') + ')', 'ok');
+    }
+    return awarded;
+  }
+  let isScrolling = false, scrollTimer = null, pendingDraw = false;
+  root.addEventListener('scroll', () => {
+    if (!isScrolling) {
+      isScrolling = true;
+      document.body.classList.add('scrolling');
+    }
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(() => {
+      isScrolling = false;
+      document.body.classList.remove('scrolling');
+      if (pendingDraw) {
+        pendingDraw = false;
+        if (currentSig() !== lastSig) draw();
+      }
+    }, 220);
+  }, { passive: true, capture: true });
+
   window.__nav = { ui: ui, actions: actions };
-  Store.subscribe(() => { if (currentSig() !== lastSig) draw(); });
+  Store.subscribe(() => {
+    const awarded = creditDeliveredCashback();
+    if (awarded > 0 || currentSig() !== lastSig) {
+      if (isScrolling) { pendingDraw = true; return; }
+      draw();
+    }
+  });
   Store.subscribe(checkMessages);
+  creditDeliveredCashback();
   checkMessages();
   setInterval(() => E.Dispatch.tick(), 1000);
   draw();
